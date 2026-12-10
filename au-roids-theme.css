@@ -377,6 +377,105 @@ footer.footer-container,
   transform: none;
 }
 
+/* —— Images: display, size, responsive —— */
+img,
+.attachment-woocommerce_thumbnail,
+.wp-post-image,
+.woocommerce-product-gallery__image img,
+.product-image-link img,
+.wd-product img,
+.products .product img {
+  max-width: 100% !important;
+  height: auto !important;
+  display: block;
+}
+
+.products .product .product-element-top,
+.products .product .product-image-link,
+.wd-product .product-element-top {
+  background: #f4fafc;
+  overflow: hidden;
+  aspect-ratio: 1 / 1;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+}
+
+.products .product .product-image-link img,
+.wd-product .product-element-top img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+.woocommerce-product-gallery,
+.woocommerce-product-gallery__wrapper,
+.woocommerce-product-gallery__image {
+  max-width: 100%;
+}
+
+.woocommerce-product-gallery__image img,
+.wp-post-image {
+  width: 100%;
+  margin: 0 auto;
+  object-fit: contain;
+  background: #f8fcff;
+}
+
+/* Lazy / faded images that never get a JS reveal */
+img.lazyload,
+img.lazyloading,
+img[data-lazyloaded],
+.wd-lazy-load,
+.wd-lazy-fade {
+  opacity: 1 !important;
+  visibility: visible !important;
+  filter: none !important;
+}
+
+/* Cart line thumbnails */
+.ap-table img {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #f8fcff;
+}
+
+/* Layout safety across browsers */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+.website-wrapper,
+.main-page-wrapper,
+.container,
+.wd-page-content {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.ap-panel,
+.ap-table,
+.ap-pay-toggle {
+  max-width: 100%;
+}
+
+.ap-table {
+  display: block;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ap-pay-toggle {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
 @media (max-width: 768px) {
   .whb-header .site-logo img {
     max-height: 40px;
@@ -384,4 +483,44 @@ footer.footer-container,
   #ap-hero {
     padding: 2.25rem 1rem !important;
   }
+  .ap-pay-toggle {
+    grid-template-columns: 1fr;
+  }
+  .ap-grid-2 {
+    grid-template-columns: 1fr !important;
+  }
+  .products,
+  .wd-products,
+  ul.products {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.75rem !important;
+  }
+  .whb-header .wd-nav,
+  .whb-header .main-nav {
+    flex-wrap: wrap;
+  }
+  #ap-tg-chat {
+    right: 0.75rem;
+    bottom: 0.75rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .products,
+  .wd-products,
+  ul.products {
+    grid-template-columns: 1fr !important;
+  }
+  .ap-hero-brand {
+    font-size: 1.6rem !important;
+  }
+}
+
+/* Prefer readable forms on iOS Safari */
+input,
+select,
+textarea,
+button {
+  font-size: 16px;
+  max-width: 100%;
 }

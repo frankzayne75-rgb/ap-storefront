@@ -25,8 +25,46 @@
     var link = document.createElement('link');
     link.id = 'au-roids-theme';
     link.rel = 'stylesheet';
-    link.href = '/au-roids-theme.css?v=1';
+    link.href = '/au-roids-theme.css?v=2';
     document.head.appendChild(link);
+  }
+
+  function fixImages() {
+    var fallback = LOGO;
+    document.querySelectorAll('img').forEach(function (img) {
+      // Promote common lazy-load attributes so images show without WP JS
+      var lazy =
+        img.getAttribute('data-src') ||
+        img.getAttribute('data-lazy-src') ||
+        img.getAttribute('data-original') ||
+        '';
+      if ((!img.getAttribute('src') || /placeholder|data:image\/svg|blank\./i.test(img.getAttribute('src') || '')) && lazy) {
+        img.setAttribute('src', lazy);
+      }
+      var lazySet = img.getAttribute('data-srcset') || img.getAttribute('data-lazy-srcset');
+      if (lazySet && !img.getAttribute('srcset')) img.setAttribute('srcset', lazySet);
+      img.removeAttribute('data-lazyloaded');
+      img.classList.remove('lazyload', 'lazyloading', 'lazyload-blur');
+      img.style.opacity = '1';
+      img.style.visibility = 'visible';
+      if (!img.getAttribute('decoding')) img.setAttribute('decoding', 'async');
+      if (!img.getAttribute('loading') && !img.hasAttribute('fetchpriority')) {
+        img.setAttribute('loading', 'lazy');
+      }
+      if (!img.onerror) {
+        img.addEventListener(
+          'error',
+          function () {
+            if (img.dataset.arFallback) return;
+            img.dataset.arFallback = '1';
+            img.removeAttribute('srcset');
+            img.src = fallback;
+            img.alt = img.alt || BRAND;
+          },
+          { once: true }
+        );
+      }
+    });
   }
 
   function injectTopNotice() {
@@ -122,10 +160,14 @@
     ensureThemeCss();
     injectTopNotice();
     swapLogos();
+    fixImages();
     buildHero();
     upgradeFooter();
     retitleDocument();
     applyReveal();
+    // Second pass after late lazy widgets
+    setTimeout(fixImages, 400);
+    setTimeout(fixImages, 1500);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
