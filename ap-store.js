@@ -288,7 +288,7 @@
       (document.querySelector('meta[property="og:image"]') && document.querySelector('meta[property="og:image"]').getAttribute('content')) ||
       (document.querySelector('.woocommerce-product-gallery__image img, .wp-post-image') &&
         document.querySelector('.woocommerce-product-gallery__image img, .wp-post-image').getAttribute('src')) ||
-      '/site-assets/uploads/anabolicpharmacyau-logo.svg';
+      '/site-assets/uploads/au-roids-logo.svg';
     var qtyInput = root.querySelector('input.qty, input[name="quantity"]');
     var qty = qtyInput ? Math.max(1, parseInt(qtyInput.value || '1', 10) || 1) : 1;
     return {
@@ -458,7 +458,7 @@
         '</div>';
     } else {
       html =
-        '<div class="ap-panel" id="ap-auth-panel"><h2>Sign in to continue</h2><p class="ap-muted">Create an account or log in to browse the catalog, cart, and checkout.</p>' +
+        '<div class="ap-panel" id="ap-auth-panel"><h2>Sign in to AU Roids</h2><p class="ap-muted">Anabolic Steroids for sale in Australia. Create an account or log in to browse the catalogue, cart, and checkout.</p>' +
         '<div class="ap-auth-tabs"><button type="button" class="ap-btn is-active" data-ap-tab="login">Log in</button><button type="button" class="ap-btn" data-ap-tab="register">Register</button></div>' +
         '<form id="ap-login-form"><div class="ap-field"><label>Email</label><input type="email" name="email" required autocomplete="username"></div><div class="ap-field"><label>Password</label><input type="password" name="password" required autocomplete="current-password"></div><p class="ap-error" id="ap-auth-error" hidden></p><div class="ap-actions"><button class="ap-btn ap-btn-primary" type="submit">Log in</button></div></form>' +
         '<form id="ap-register-form" hidden><div class="ap-field"><label>Full name</label><input type="text" name="name" required autocomplete="name"></div><div class="ap-field"><label>Email</label><input type="email" name="email" required autocomplete="email"></div><div class="ap-field"><label>Password (min 8 characters)</label><input type="password" name="password" required minlength="8" autocomplete="new-password"></div><p class="ap-error" id="ap-reg-error" hidden></p><div class="ap-actions"><button class="ap-btn ap-btn-primary" type="submit">Create account</button></div></form></div>';
@@ -721,7 +721,7 @@
             id: btn.getAttribute('data-product_id'),
             name: title ? title.textContent.replace(/\s+/g, ' ').trim() : 'Product',
             price: parsePrice(card && card.querySelector('.price') && card.querySelector('.price').textContent),
-            image: (card && card.querySelector('img') && card.querySelector('img').getAttribute('src')) || '/site-assets/uploads/anabolicpharmacyau-logo.svg',
+            image: (card && card.querySelector('img') && card.querySelector('img').getAttribute('src')) || '/site-assets/uploads/au-roids-logo.svg',
             url: (card && card.querySelector('a.product-image-link, a') && card.querySelector('a.product-image-link, a').getAttribute('href')) || location.pathname,
             qty: 1,
           };

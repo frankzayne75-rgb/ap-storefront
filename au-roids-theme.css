@@ -1,0 +1,387 @@
+/* AU Roids — visual redesign layer (keeps WooCommerce/Woodmart markup) */
+@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap");
+
+:root {
+  --ar-accent: #00c2ff;
+  --ar-accent-dark: #00b0ff;
+  --ar-header: #0066cc;
+  --ar-header-dark: #0055aa;
+  --ar-link: #0077b6;
+  --ar-bg: #ffffff;
+  --ar-bg-soft: #f8fcff;
+  --ar-text: #1a1a2e;
+  --ar-heading: #565a66;
+  --ar-muted: #546e7a;
+  --ar-price: #dd0000;
+  --ar-border: #eeeeee;
+  --ar-footer: #000000;
+  --ar-promo: #ffd54f;
+  --ar-shadow: 0 8px 32px rgba(79, 195, 247, 0.12);
+  --ap-s-bg: #f8fcff;
+  --ap-s-panel: #ffffff;
+  --ap-s-line: rgba(0, 102, 204, 0.22);
+  --ap-s-gold: #0066cc;
+  --ap-s-text: #1a1a2e;
+  --ap-s-muted: #546e7a;
+  --ap-s-danger: #c0392b;
+  --ap-s-ok: #198754;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body,
+.website-wrapper,
+.main-page-wrapper,
+.content-layout-wrapper,
+.wd-page-content,
+#main,
+.site-content {
+  background: var(--ar-bg) !important;
+  color: var(--ar-text) !important;
+  font-family: Poppins, "Poppins Fallback", "Segoe UI", sans-serif !important;
+}
+
+h1, h2, h3, h4, h5, h6,
+.elementor-heading-title,
+.product-title,
+.wd-entities-title,
+.widget-title {
+  font-family: Poppins, "Segoe UI", sans-serif !important;
+  color: var(--ar-text) !important;
+  font-weight: 700 !important;
+}
+
+a {
+  color: var(--ar-link);
+}
+a:hover {
+  color: var(--ar-header);
+}
+
+/* —— Header / nav —— */
+.whb-header,
+.whb-main-header,
+.whb-general-header,
+.whb-row,
+.whb-top-bar,
+.whb-header .container,
+.whb-clone,
+.whb-sticked,
+.whb-sticky-prepared {
+  background: var(--ar-header) !important;
+  background-color: var(--ar-header) !important;
+  border-color: transparent !important;
+  color: #fff !important;
+  box-shadow: 0 2px 14px rgba(0, 80, 160, 0.25);
+}
+
+.whb-top-bar {
+  background: var(--ar-header-dark) !important;
+  font-size: 0.8rem;
+}
+
+.whb-header a,
+.whb-header .wd-nav > li > a,
+.whb-header .wd-tools-element a,
+.whb-header .wd-header-text,
+.whb-header .wd-tools-text,
+.whb-header .wd-header-cart .wd-tools-text,
+.whb-header .menu-item a,
+.whb-header .nav-link,
+.whb-header .wd-search-form input {
+  color: #fff !important;
+}
+
+.whb-header .wd-nav > li > a:hover,
+.whb-header .menu-item a:hover {
+  color: var(--ar-accent) !important;
+}
+
+.whb-header .site-logo img,
+.wd-logo img,
+.attachment-full.size-full {
+  filter: none !important;
+  max-height: 48px;
+  width: auto;
+}
+
+.whb-header .wd-tools-element .wd-tools-icon,
+.whb-header .wd-header-cart .wd-cart-number,
+.whb-header .wd-tools-count {
+  color: #fff !important;
+}
+
+.whb-header .wd-cart-number,
+.whb-header .wd-tools-count {
+  background: var(--ar-accent) !important;
+  color: #001018 !important;
+}
+
+/* Soft page wash */
+.page-title,
+.wd-page-title,
+.entry-header,
+.woocommerce-products-header {
+  background: linear-gradient(180deg, #e8f7ff 0%, #ffffff 100%) !important;
+  color: var(--ar-text) !important;
+  border: none !important;
+}
+
+.page-title *,
+.wd-page-title *,
+.woocommerce-products-header * {
+  color: var(--ar-text) !important;
+}
+
+/* Product cards */
+.products .product,
+li.product,
+.wd-product,
+.product-grid-item {
+  background: #fff !important;
+  border: 1px solid var(--ar-border) !important;
+  border-radius: 10px !important;
+  overflow: hidden;
+  box-shadow: var(--ar-shadow);
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.products .product:hover,
+li.product:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 14px 28px rgba(0, 194, 255, 0.2);
+}
+
+.products .product .price,
+li.product .price,
+.summary .price,
+.woocommerce-Price-amount {
+  color: var(--ar-price) !important;
+  font-weight: 700 !important;
+}
+
+.button,
+.btn,
+.single_add_to_cart_button,
+.woocommerce a.button,
+.woocommerce button.button,
+.woocommerce input.button,
+.add_to_cart_button,
+.checkout-button,
+.wd-buy-now-btn {
+  background: var(--ar-header) !important;
+  border: 1px solid var(--ar-header) !important;
+  color: #fff !important;
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+  text-transform: none !important;
+  box-shadow: none !important;
+}
+
+.button:hover,
+.single_add_to_cart_button:hover,
+.woocommerce a.button:hover,
+.add_to_cart_button:hover {
+  background: var(--ar-header-dark) !important;
+  border-color: var(--ar-header-dark) !important;
+  color: #fff !important;
+}
+
+/* Quantity readability */
+.quantity .qty,
+input.qty {
+  background: #fff !important;
+  color: var(--ar-text) !important;
+  border: 1px solid #ccc !important;
+  border-radius: 8px !important;
+}
+
+/* Hero */
+#ap-hero,
+.ap-hero-banner {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 85% 15%, rgba(0, 194, 255, 0.35), transparent 50%),
+    linear-gradient(135deg, #0055aa 0%, #0066cc 42%, #00a8e8 100%) !important;
+  color: #fff !important;
+  padding: clamp(2.5rem, 6vw, 4.5rem) 1.5rem !important;
+  text-align: center;
+  border-radius: 0;
+}
+
+#ap-hero .ap-hero-brand,
+#ap-hero .ap-hero-eyebrow {
+  display: block;
+  font-size: clamp(1.6rem, 4.5vw, 2.8rem);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #fff !important;
+  text-transform: uppercase;
+  margin: 0 0 0.35rem;
+}
+
+#ap-hero .ap-hero-eyebrow {
+  font-size: 0.78rem;
+  letter-spacing: 0.14em;
+  color: var(--ar-promo) !important;
+  font-weight: 600;
+}
+
+#ap-hero .ap-hero-title {
+  font-size: clamp(1.35rem, 3.4vw, 2.2rem) !important;
+  margin: 0.35rem auto 0.75rem !important;
+  max-width: 18ch;
+  color: #fff !important;
+  font-weight: 700 !important;
+}
+
+#ap-hero .ap-hero-sub {
+  max-width: 36rem;
+  margin: 0 auto 1.25rem;
+  opacity: 0.95;
+  color: #e8f7ff !important;
+}
+
+#ap-hero .ap-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0.35rem;
+  padding: 0.75rem 1.25rem;
+  border-radius: 999px;
+  border: 2px solid #fff;
+  color: #fff !important;
+  text-decoration: none;
+  font-weight: 600;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+#ap-hero .ap-btn:hover {
+  transform: translateY(-2px);
+}
+
+#ap-hero .ap-btn-gold,
+#ap-hero .ap-btn-primary {
+  background: var(--ar-accent) !important;
+  border-color: var(--ar-accent) !important;
+  color: #001018 !important;
+}
+
+/* Sections / Elementor dark blobs → light */
+.elementor-section,
+.e-con,
+.wd-section,
+.elementor-widget-wrap {
+  background-color: transparent;
+}
+
+.elementor-element .elementor-heading-title,
+.elementor-widget-text-editor,
+.elementor-widget-text-editor p {
+  color: var(--ar-text) !important;
+}
+
+/* Footer */
+.footer-container,
+.footer-widget,
+footer.footer-container,
+.wd-footer,
+.copyrights-wrapper,
+.footer-column {
+  background: var(--ar-footer) !important;
+  color: #b0c4ff !important;
+  border-color: #1a1a1a !important;
+}
+
+.footer-container a,
+.wd-footer a,
+.copyrights-wrapper a,
+.footer-widget a,
+.footer-widget .widget-title {
+  color: #e0e0ff !important;
+}
+
+.footer-container a:hover {
+  color: var(--ar-accent) !important;
+}
+
+#ap-footer-brand img {
+  max-width: 180px;
+  height: auto;
+  margin-bottom: 0.75rem;
+}
+
+#ap-footer-tagline {
+  color: #b0c4ff !important;
+}
+
+/* Sidebars / filters */
+.sidebar-container,
+.wd-sidebar,
+.widget,
+.woocommerce-widget-layered-nav {
+  background: var(--ar-bg-soft) !important;
+  color: var(--ar-text) !important;
+  border-radius: 10px;
+}
+
+/* Hide leftover Instagram widget on checkout */
+.woocommerce-checkout .woodmart-instagram,
+.woocommerce-checkout .sidebar-container {
+  display: none !important;
+}
+
+/* Promo strip */
+.ar-top-notice {
+  background: #0f0f1a;
+  color: #f2f3f5;
+  text-align: center;
+  padding: 0.45rem 1rem;
+  font-size: 0.82rem;
+  letter-spacing: 0.02em;
+}
+.ar-top-notice strong {
+  color: var(--ar-accent);
+}
+
+/* Auth / cart panels re-skin via shared vars above */
+.ap-panel {
+  box-shadow: var(--ar-shadow);
+}
+.ap-btn-primary {
+  background: var(--ar-header) !important;
+  border-color: var(--ar-header) !important;
+  color: #fff !important;
+}
+.ap-btn {
+  border-radius: 8px;
+}
+
+/* Telegram FAB stays visible */
+#ap-tg-chat {
+  background: #229ed9 !important;
+}
+
+/* Motion */
+.ap-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.65s ease, transform 0.65s ease;
+}
+.ap-reveal.ap-visible,
+.ap-reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+@media (max-width: 768px) {
+  .whb-header .site-logo img {
+    max-height: 40px;
+  }
+  #ap-hero {
+    padding: 2.25rem 1rem !important;
+  }
+}

@@ -1,28 +1,53 @@
 /**
- * Anabolic Pharmacy AU — motion / chrome
+ * AU Roids — motion / chrome / brand swaps
  */
 (function () {
   'use strict';
 
-  const styleEl = document.createElement('style');
+  var LOGO = '/site-assets/uploads/au-roids-logo.svg';
+  var BRAND = 'AU Roids';
+  var TAGLINE = 'Anabolic Steroids for sale in Australia';
+
+  var styleEl = document.createElement('style');
   styleEl.id = 'ap-motion-runtime';
-  styleEl.textContent = `
-    .ap-reveal { opacity: 0; transform: translateY(24px); transition: opacity .65s ease, transform .65s ease; }
-    .ap-reveal.ap-visible { opacity: 1; transform: none; }
-    #ap-hero {
-      position: relative; overflow: hidden;
-      background: linear-gradient(135deg, #0e1a14 0%, #1a3a2a 50%, #0e1a14 100%);
-      color: #f5f7f5; padding: 3.25rem 1.5rem 3rem; text-align: center;
-    }
-    #ap-hero .ap-hero-title { font-family: Georgia, serif; font-size: clamp(1.6rem, 4vw, 2.6rem); margin: .4rem 0; }
-    #ap-hero .ap-hero-sub { max-width: 36rem; margin: 0 auto 1rem; opacity: .9; }
-    #ap-hero .ap-hero-eyebrow { color: #c4a35a; letter-spacing: .08em; text-transform: uppercase; font-size: .75rem; }
-    #ap-hero .ap-btn { display: inline-block; margin: .35rem; padding: .65rem 1.1rem; border: 1px solid #c4a35a; color: #f5f7f5; text-decoration: none; }
-    #ap-hero .ap-btn-gold { background: #c4a35a; color: #0e1a14; }
-    #ap-footer-brand img { max-width: 160px; height: auto; }
-    #ap-footer-tagline { opacity: .85; font-size: .9rem; }
-  `;
+  styleEl.textContent =
+    '#ap-hero{position:relative;overflow:hidden}' +
+    '#ap-hero .ap-hero-brand{animation:arBrandIn .7s ease both}' +
+    '#ap-hero .ap-hero-title{animation:arBrandIn .85s ease .08s both}' +
+    '#ap-hero .ap-hero-sub,#ap-hero .ap-hero-cta{animation:arBrandIn .9s ease .16s both}' +
+    '@keyframes arBrandIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}' +
+    '.ar-top-notice{animation:arNotice .5s ease both}' +
+    '@keyframes arNotice{from{opacity:0}to{opacity:1}}';
   document.head.appendChild(styleEl);
+
+  function ensureThemeCss() {
+    if (document.getElementById('au-roids-theme')) return;
+    var link = document.createElement('link');
+    link.id = 'au-roids-theme';
+    link.rel = 'stylesheet';
+    link.href = '/au-roids-theme.css?v=1';
+    document.head.appendChild(link);
+  }
+
+  function injectTopNotice() {
+    if (document.querySelector('.ar-top-notice')) return;
+    var bar = document.createElement('div');
+    bar.className = 'ar-top-notice';
+    bar.innerHTML =
+      '<strong>AU Roids</strong> — Anabolic Steroids for sale in Australia · Fast AU shipping · BTC / Bank / PayID';
+    var wrap = document.querySelector('.website-wrapper') || document.body;
+    wrap.insertBefore(bar, wrap.firstChild);
+  }
+
+  function swapLogos() {
+    document.querySelectorAll('.site-logo img, .wd-logo img, #ap-footer-brand img').forEach(function (img) {
+      img.src = LOGO;
+      img.srcset = '';
+      img.alt = BRAND;
+      img.removeAttribute('srcset');
+      img.style.maxWidth = img.closest('.whb-mobile-center') ? '160px' : '220px';
+    });
+  }
 
   function buildHero() {
     var hero = document.querySelector('.elementor-element-e910896');
@@ -30,36 +55,62 @@
     if (!document.body.classList.contains('home') && location.pathname !== '/') return;
     hero.innerHTML =
       '<section id="ap-hero">' +
-      '<span class="ap-hero-eyebrow">Anabolic Pharmacy AU</span>' +
-      '<h1 class="ap-hero-title">Premium Anabolics for Performance &amp; Recovery</h1>' +
-      '<p class="ap-hero-sub">Browse the catalog, add products to your cart, and checkout after signing in.</p>' +
+      '<span class="ap-hero-eyebrow">Australia\'s trusted catalogue</span>' +
+      '<div class="ap-hero-brand">AU Roids</div>' +
+      '<h1 class="ap-hero-title">Anabolic Steroids for sale in Australia</h1>' +
+      '<p class="ap-hero-sub">Buy the best steroids in Australia — injectables, orals, PCT, HGH &amp; peptides. Sign in to shop.</p>' +
       '<div class="ap-hero-cta">' +
-      '<a href="/shop/" class="ap-btn ap-btn-gold">Browse the catalog</a>' +
-      '<a href="/product-category/peptides/" class="ap-btn">Explore peptides</a>' +
+      '<a href="/shop/" class="ap-btn ap-btn-gold">Shop catalogue</a>' +
+      '<a href="/product-category/anabolic-steroids/" class="ap-btn">Anabolic steroids</a>' +
       '</div></section>';
   }
 
   function upgradeFooter() {
     var col1 = document.querySelector('.footer-column-1');
-    if (!col1 || document.getElementById('ap-footer-brand')) return;
+    if (!col1) return;
+    var existing = document.getElementById('ap-footer-brand');
+    if (existing) existing.remove();
     var brand = document.createElement('div');
     brand.id = 'ap-footer-brand';
     brand.innerHTML =
-      '<img src="/site-assets/uploads/anabolicpharmacyau-logo.svg" alt="Anabolic Pharmacy AU" width="160" height="auto" loading="lazy">' +
-      '<p id="ap-footer-tagline">Sign in to shop. Cart, checkout, account, and contact run in your browser session.</p>';
+      '<img src="' +
+      LOGO +
+      '" alt="' +
+      BRAND +
+      '" width="180" height="36" loading="lazy">' +
+      '<p id="ap-footer-tagline">' +
+      TAGLINE +
+      '. Sign in to shop — cart, checkout, account, and contact run in your browser.</p>';
     col1.insertBefore(brand, col1.firstChild);
+
+    document.querySelectorAll('.copyrights-wrapper, .min-footer').forEach(function (el) {
+      el.innerHTML = el.innerHTML
+        .replace(/Anabolic Pharmacy AU/gi, BRAND)
+        .replace(/anabolic pharmacy au/gi, BRAND);
+    });
+  }
+
+  function retitleDocument() {
+    if (document.title && /Anabolic Pharmacy/i.test(document.title)) {
+      document.title = document.title.replace(/Anabolic Pharmacy AU/gi, BRAND);
+    }
+    var metaSite = document.querySelector('meta[property="og:site_name"]');
+    if (metaSite) metaSite.setAttribute('content', BRAND);
   }
 
   function applyReveal() {
     if (!('IntersectionObserver' in window)) return;
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) {
-        if (e.isIntersecting) {
-          e.target.classList.add('ap-visible');
-          io.unobserve(e.target);
-        }
-      });
-    }, { threshold: 0.1 });
+    var io = new IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (e) {
+          if (e.isIntersecting) {
+            e.target.classList.add('ap-visible');
+            io.unobserve(e.target);
+          }
+        });
+      },
+      { threshold: 0.1 }
+    );
     document.querySelectorAll('.products .product, li.product, .elementor-heading-title').forEach(function (el, i) {
       if (i > 48) return;
       el.classList.add('ap-reveal');
@@ -68,8 +119,12 @@
   }
 
   function init() {
+    ensureThemeCss();
+    injectTopNotice();
+    swapLogos();
     buildHero();
     upgradeFooter();
+    retitleDocument();
     applyReveal();
   }
 

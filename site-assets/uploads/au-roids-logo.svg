@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 56" role="img" aria-label="AU Roids">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#00C2FF"/>
+      <stop offset="100%" stop-color="#0066cc"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="8" width="40" height="40" rx="10" fill="url(#g)"/>
+  <path d="M12 38 L22 16 L32 38 M16.5 30 H27.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="56" y="36" font-family="Poppins, Arial Black, Arial, sans-serif" font-size="28" font-weight="700" letter-spacing="1.5" fill="#ffffff">AU <tspan fill="#00C2FF">ROIDS</tspan></text>
+</svg>

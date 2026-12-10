@@ -1,13 +1,13 @@
-/* AP Store — auth, cart, checkout, account, contact overlays */
+/* AU Roids store — auth, cart, checkout, account, contact overlays */
 :root {
-  --ap-s-bg: #0b1210;
-  --ap-s-panel: #121c18;
-  --ap-s-line: rgba(196, 163, 90, 0.28);
-  --ap-s-gold: #c4a35a;
-  --ap-s-text: #e8efe9;
-  --ap-s-muted: #9bb0a3;
-  --ap-s-danger: #c45a5a;
-  --ap-s-ok: #3d9b6a;
+  --ap-s-bg: #f8fcff;
+  --ap-s-panel: #ffffff;
+  --ap-s-line: rgba(0, 102, 204, 0.22);
+  --ap-s-gold: #0066cc;
+  --ap-s-text: #1a1a2e;
+  --ap-s-muted: #546e7a;
+  --ap-s-danger: #c0392b;
+  --ap-s-ok: #198754;
 }
 
 #ap-store-toast {
@@ -15,12 +15,12 @@
   right: 1rem;
   bottom: 1rem;
   z-index: 99999;
-  background: #163225;
-  color: var(--ap-s-text);
-  border: 1px solid var(--ap-s-line);
+  background: #0066cc;
+  color: #fff;
+  border: 1px solid #00c2ff;
   padding: 0.75rem 1rem;
   border-radius: 8px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 8px 28px rgba(0, 102, 204, 0.35);
   max-width: min(22rem, calc(100vw - 2rem));
   transform: translateY(120%);
   opacity: 0;
@@ -42,8 +42,8 @@
 .ap-panel h2,
 .ap-panel h3 {
   margin: 0 0 0.75rem;
-  color: #fff;
-  font-family: Georgia, "Times New Roman", serif;
+  color: var(--ap-s-text);
+  font-family: Poppins, "Segoe UI", sans-serif;
 }
 .ap-panel p,
 .ap-muted {
@@ -72,8 +72,8 @@
 .ap-field input,
 .ap-field textarea,
 .ap-field select {
-  background: #0b1210;
-  border: 1px solid var(--ap-s-line);
+  background: #fff;
+  border: 1px solid #ccc;
   color: var(--ap-s-text);
   border-radius: 8px;
   padding: 0.65rem 0.75rem;
@@ -106,13 +106,13 @@
 }
 .ap-btn-primary {
   background: var(--ap-s-gold) !important;
-  color: #0b1210 !important;
+  color: #fff !important;
   border-color: var(--ap-s-gold) !important;
 }
 .ap-btn-primary:visited,
 .ap-btn-primary:hover,
 .ap-btn-primary:focus {
-  color: #0b1210 !important;
+  color: #fff !important;
 }
 .ap-btn-ghost {
   border-color: transparent;
@@ -234,7 +234,7 @@ body.ap-authed .wd-header-my-account .wd-tools-text::after {
   padding: 0.85rem 0.9rem;
   border-radius: 12px;
   border: 1px solid var(--ap-s-line);
-  background: #0b1210;
+  background: #fff;
   color: var(--ap-s-text) !important;
   cursor: pointer;
   transition: border-color .15s ease, background .15s ease, transform .15s ease;
@@ -258,7 +258,7 @@ body.ap-authed .wd-header-my-account .wd-tools-text::after {
   font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: .04em;
-  color: #0b1210;
+  color: #1a1a2e;
   background: var(--ap-s-gold);
 }
 .ap-pay-choice-text {
@@ -277,7 +277,7 @@ body.ap-authed .wd-header-my-account .wd-tools-text::after {
 }
 .ap-pay-box { margin-top: 0.15rem; }
 .ap-pay-card {
-  background: #0b1210;
+  background: #fff;
   border: 1px solid var(--ap-s-line);
   border-radius: 12px;
   padding: 1rem 1.05rem;
@@ -299,7 +299,7 @@ body.ap-authed .wd-header-my-account .wd-tools-text::after {
   font-size: 0.92rem;
 }
 
-/* Quantity controls — readable on dark theme */
+/* Quantity controls — readable on light AU Roids theme */
 .quantity,
 .product-quantity,
 td.product-quantity {
@@ -316,9 +316,9 @@ input.qty.input-text,
   width: 3.5rem !important;
   height: 2.5rem !important;
   text-align: center !important;
-  background: #0b1210 !important;
-  color: #f5f7f5 !important;
-  border: 1px solid rgba(196,163,90,.45) !important;
+  background: #ffffff !important;
+  color: #1a1a2e !important;
+  border: 1px solid rgba(0,102,204,.35) !important;
   border-radius: 0 !important;
   font-size: 1rem !important;
   font-weight: 700 !important;
@@ -337,9 +337,9 @@ input.qty.input-text,
 .quantity input.plus {
   width: 2.5rem !important;
   height: 2.5rem !important;
-  border: 1px solid rgba(196,163,90,.45) !important;
-  background: #163225 !important;
-  color: #f5f7f5 !important;
+  border: 1px solid rgba(0,102,204,.35) !important;
+  background: #e8f7ff !important;
+  color: #1a1a2e !important;
   font-size: 1.15rem !important;
   font-weight: 700 !important;
   cursor: pointer;
@@ -409,7 +409,7 @@ body .woocommerce-error {
 }
 /* Slightly tighten first paint on product grids */
 ul.products li.product img {
-  background: #0b1210;
+  background: #fff;
 }
 
 /* Telegram floating chat */
@@ -447,7 +447,7 @@ ul.products li.product img {
   color: #c7d0dc !important;
 }
 .woocommerce-tabs ul.tabs li a {
-  color: #c4a35a !important;
+  color: #0066cc !important;
 }
 .woocommerce-tabs ul.tabs li.active a {
   color: #fff !important;
