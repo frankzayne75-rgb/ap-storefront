@@ -1,7 +1,7 @@
 /**
- * AU Roids store — auth gate, cart, checkout, account, contact
- * Per-user isolated browser storage (static Hostinger hosting).
- * No encryption keys are ever written to storage.
+ * AU Roids store — auth, cart, checkout, account, contact
+ * Prefers Hostinger/MySQL (or local SQLite via serve.py) /api when available;
+ * falls back to per-browser storage if the API is offline.
  */
 (function () {
   'use strict';
@@ -12,6 +12,44 @@
   var BTC_WALLET = '1DpjFpydr853RX5JbxGcdjqccrkTyUNEDQ';
   var TELEGRAM_URL = 'https://t.me/anabolicpharmacys';
 
+  var USE_API = false;
+  var apiUser = null;
+  var apiCartCache = [];
+
+  function api(path, method, body) {
+    var opts = {
+      method: method || 'GET',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    };
+    if (body !== undefined) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body);
+    }
+    return fetch('/api' + path, opts).then(function (res) {
+      return res.json().then(function (data) {
+        if (!res.ok) throw new Error((data && data.error) || 'Request failed');
+        return data;
+      });
+    });
+  }
+
+  function detectApi() {
+    return fetch('/api/health', { credentials: 'same-origin' })
+      .then(function (res) {
+        return res.json();
+      })
+      .then(function (data) {
+        USE_API = !!(data && data.ok && data.db);
+        return USE_API;
+      })
+      .catch(function () {
+        USE_API = false;
+        return false;
+      });
+  }
+
+  /* —— local fallback helpers —— */
   function bufToHex(buf) {
     return Array.from(new Uint8Array(buf))
       .map(function (b) {
@@ -31,9 +69,7 @@
   }
   async function hashPassword(password, saltHex) {
     var enc = new TextEncoder();
-    var salt = saltHex
-      ? hexToBuf(saltHex)
-      : crypto.getRandomValues(new Uint8Array(16));
+    var salt = saltHex ? hexToBuf(saltHex) : crypto.getRandomValues(new Uint8Array(16));
     var key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
     var bits = await crypto.subtle.deriveBits(
       { name: 'PBKDF2', salt: salt, iterations: 120000, hash: 'SHA-256' },
@@ -42,7 +78,6 @@
     );
     return { hash: bufToHex(bits), salt: bufToHex(salt) };
   }
-
   function credKey(idHex) {
     return 'ap_ar_cred_v3_' + idHex;
   }
@@ -52,7 +87,6 @@
   function messagesKey(idHex) {
     return 'ap_ar_msgs_v3_' + idHex;
   }
-
   function readJSON(storage, key, fallback) {
     try {
       var raw = storage.getItem(key);
@@ -65,30 +99,13 @@
   function writeJSON(storage, key, value) {
     storage.setItem(key, JSON.stringify(value));
   }
-
   function wipeLegacy() {
     try {
       localStorage.removeItem('ap_store_v1');
-      var kill = [];
-      for (var i = 0; i < localStorage.length; i++) {
-        var k = localStorage.key(i);
-        if (!k) continue;
-        if (
-          k.indexOf('ap_ar_vault_v2_') === 0 ||
-          k.indexOf('ap_ar_cred_v2_') === 0 ||
-          k === 'ap_ar_sess_v2'
-        ) {
-          kill.push(k);
-        }
-      }
-      kill.forEach(function (k) {
-        localStorage.removeItem(k);
-      });
       sessionStorage.removeItem('ap_ar_sess_v2');
     } catch (e) {}
   }
-
-  function readSession() {
+  function readLocalSession() {
     var s = readJSON(sessionStorage, SESS_KEY, null);
     if (!s || !s.email || !s.idHex) return null;
     if (s.exp && Date.now() > s.exp) {
@@ -96,15 +113,13 @@
       sessionStorage.removeItem(CART_KEY);
       return null;
     }
-    // Never accept or keep vault key material
     if (s.vaultKeyHex) {
       delete s.vaultKeyHex;
       writeJSON(sessionStorage, SESS_KEY, s);
     }
     return s;
   }
-
-  function writeSession(sess) {
+  function writeLocalSession(sess) {
     writeJSON(sessionStorage, SESS_KEY, {
       email: sess.email,
       name: sess.name,
@@ -112,60 +127,19 @@
       exp: sess.exp,
     });
   }
-
-  function clearSession() {
+  function clearLocalSession() {
     sessionStorage.removeItem(SESS_KEY);
     sessionStorage.removeItem(CART_KEY);
   }
-
-  function assertOwn(idHex) {
-    var sess = readSession();
-    if (!sess || sess.idHex !== idHex) throw new Error('Not authorized for this account.');
-    return sess;
-  }
-
-  function readCred(idHex) {
-    return readJSON(localStorage, credKey(idHex), null);
-  }
-  function writeCred(idHex, cred) {
-    // Credentials only — no orders/PII in this record
-    writeJSON(localStorage, credKey(idHex), {
-      salt: cred.salt,
-      hash: cred.hash,
-      name: cred.name,
-      createdAt: cred.createdAt || Date.now(),
-    });
-  }
-
-  function readOrders(idHex) {
-    assertOwn(idHex);
-    var list = readJSON(localStorage, ordersKey(idHex), []);
-    return Array.isArray(list) ? list : [];
-  }
-  function writeOrders(idHex, list) {
-    assertOwn(idHex);
-    writeJSON(localStorage, ordersKey(idHex), Array.isArray(list) ? list : []);
-  }
-
-  function readMessages(idHex) {
-    assertOwn(idHex);
-    var list = readJSON(localStorage, messagesKey(idHex), []);
-    return Array.isArray(list) ? list : [];
-  }
-  function writeMessages(idHex, list) {
-    assertOwn(idHex);
-    writeJSON(localStorage, messagesKey(idHex), Array.isArray(list) ? list : []);
-  }
-
-  function readCart() {
-    var sess = readSession();
+  function readLocalCart() {
+    var sess = readLocalSession();
     if (!sess) return [];
     var bag = readJSON(sessionStorage, CART_KEY, null);
     if (!bag || bag.idHex !== sess.idHex || !Array.isArray(bag.items)) return [];
     return bag.items;
   }
-  function writeCart(items) {
-    var sess = readSession();
+  function writeLocalCart(items) {
+    var sess = readLocalSession();
     if (!sess) throw new Error('Please log in first.');
     writeJSON(sessionStorage, CART_KEY, { idHex: sess.idHex, items: items || [] });
   }
@@ -181,7 +155,8 @@
   }
 
   function currentUser() {
-    var sess = readSession();
+    if (USE_API) return apiUser;
+    var sess = readLocalSession();
     if (!sess) return null;
     return { email: sess.email, name: sess.name || sess.email.split('@')[0], idHex: sess.idHex };
   }
@@ -194,6 +169,19 @@
     return false;
   }
 
+  async function refreshApiUser() {
+    if (!USE_API) return null;
+    var data = await api('/me');
+    apiUser = data.user || null;
+    if (apiUser) {
+      var cart = await api('/cart');
+      apiCartCache = Array.isArray(cart.items) ? cart.items : [];
+    } else {
+      apiCartCache = [];
+    }
+    return apiUser;
+  }
+
   async function register(email, password, name) {
     email = String(email || '')
       .trim()
@@ -201,17 +189,18 @@
     name = String(name || '').trim() || email.split('@')[0];
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email.');
     if (!password || password.length < 8) throw new Error('Password must be at least 8 characters.');
+    if (USE_API) {
+      var data = await api('/register', 'POST', { email: email, password: password, name: name });
+      apiUser = data.user;
+      apiCartCache = [];
+      return apiUser;
+    }
     var idHex = await sha256Hex(email);
-    if (readCred(idHex)) throw new Error('An account with that email already exists.');
+    if (readJSON(localStorage, credKey(idHex), null)) throw new Error('An account with that email already exists.');
     var hp = await hashPassword(password);
-    writeCred(idHex, { salt: hp.salt, hash: hp.hash, name: name, createdAt: Date.now() });
-    writeSession({
-      email: email,
-      name: name,
-      idHex: idHex,
-      exp: Date.now() + 1000 * 60 * 60 * 24 * 14,
-    });
-    writeCart([]);
+    writeJSON(localStorage, credKey(idHex), { salt: hp.salt, hash: hp.hash, name: name, createdAt: Date.now() });
+    writeLocalSession({ email: email, name: name, idHex: idHex, exp: Date.now() + 1000 * 60 * 60 * 24 * 14 });
+    writeLocalCart([]);
     writeJSON(localStorage, ordersKey(idHex), []);
     writeJSON(localStorage, messagesKey(idHex), []);
     wipeLegacy();
@@ -222,36 +211,52 @@
     email = String(email || '')
       .trim()
       .toLowerCase();
+    if (USE_API) {
+      var data = await api('/login', 'POST', { email: email, password: password });
+      apiUser = data.user;
+      var cart = await api('/cart');
+      apiCartCache = Array.isArray(cart.items) ? cart.items : [];
+      return apiUser;
+    }
     var idHex = await sha256Hex(email);
-    var cred = readCred(idHex);
+    var cred = readJSON(localStorage, credKey(idHex), null);
     if (!cred) throw new Error('No account found for that email.');
     var hp = await hashPassword(password, cred.salt);
     if (hp.hash !== cred.hash) throw new Error('Incorrect password.');
-    writeSession({
+    writeLocalSession({
       email: email,
       name: cred.name || email.split('@')[0],
       idHex: idHex,
       exp: Date.now() + 1000 * 60 * 60 * 24 * 14,
     });
-    // Cart stays session-scoped; do not load other users' carts
     var bag = readJSON(sessionStorage, CART_KEY, null);
-    if (!bag || bag.idHex !== idHex) writeCart([]);
+    if (!bag || bag.idHex !== idHex) writeLocalCart([]);
     wipeLegacy();
     return currentUser();
   }
 
-  function logout() {
-    clearSession();
+  async function logout() {
+    if (USE_API) {
+      try {
+        await api('/logout', 'POST', {});
+      } catch (e) {}
+      apiUser = null;
+      apiCartCache = [];
+    }
+    clearLocalSession();
     location.href = '/my-account/';
   }
 
+  function cartItems() {
+    return USE_API ? apiCartCache.slice() : readLocalCart();
+  }
   function cartCount() {
-    return readCart().reduce(function (n, i) {
+    return cartItems().reduce(function (n, i) {
       return n + (i.qty || 0);
     }, 0);
   }
   function cartSubtotal() {
-    return readCart().reduce(function (n, i) {
+    return cartItems().reduce(function (n, i) {
       return n + (i.price || 0) * (i.qty || 0);
     }, 0);
   }
@@ -259,20 +264,29 @@
     return sub <= 0 ? 0 : sub >= FREE_SHIPPING ? 0 : 15;
   }
 
-  function upsertCartItem(item) {
+  async function persistCart(items) {
+    if (USE_API) {
+      await api('/cart', 'PUT', { items: items });
+      apiCartCache = items;
+    } else {
+      writeLocalCart(items);
+    }
+    refreshCartBadge();
+  }
+
+  async function upsertCartItem(item) {
     if (!currentUser()) throw new Error('Please log in first.');
-    var cart = readCart();
+    var cart = cartItems();
     var found = cart.find(function (c) {
       return c.id === item.id;
     });
     if (found) found.qty += item.qty || 1;
     else cart.push(item);
-    writeCart(cart);
-    refreshCartBadge();
+    await persistCart(cart);
   }
-  function updateQty(id, qty) {
-    writeCart(
-      readCart()
+  async function updateQty(id, qty) {
+    await persistCart(
+      cartItems()
         .map(function (c) {
           if (c.id !== id) return c;
           return Object.assign({}, c, { qty: Math.max(1, qty | 0) });
@@ -281,15 +295,13 @@
           return c.qty > 0;
         })
     );
-    refreshCartBadge();
   }
-  function removeItem(id) {
-    writeCart(
-      readCart().filter(function (c) {
+  async function removeItem(id) {
+    await persistCart(
+      cartItems().filter(function (c) {
         return c.id !== id;
       })
     );
-    refreshCartBadge();
   }
 
   function redactDetails(details) {
@@ -302,19 +314,32 @@
       postcode: String(details.postcode || '').slice(0, 16),
       country: String(details.country || '').slice(0, 40),
       payment: String(details.payment || '').slice(0, 24),
-      // Do not retain full street address or phone in long-term storage
       phoneLast4: String(details.phone || '').replace(/\D/g, '').slice(-4),
       addressOnFile: !!String(details.address || '').trim(),
     };
   }
 
-  function placeOrder(details) {
+  async function placeOrder(details) {
     var user = currentUser();
     if (!user) throw new Error('Please log in first.');
-    var cart = readCart();
+    var cart = cartItems();
     if (!cart.length) throw new Error('Your cart is empty.');
     var sub = cartSubtotal();
     var ship = shippingFor(sub);
+    if (USE_API) {
+      var data = await api('/orders', 'POST', {
+        items: cart.map(function (i) {
+          return { id: i.id, name: i.name, price: i.price, qty: i.qty, url: i.url };
+        }),
+        details: details,
+        subtotal: sub,
+        shipping: ship,
+        total: sub + ship,
+      });
+      apiCartCache = [];
+      refreshCartBadge();
+      return data.order;
+    }
     var order = {
       id: 'AR-' + Date.now().toString(36).toUpperCase(),
       createdAt: Date.now(),
@@ -328,18 +353,35 @@
       status: 'Processing',
       note: 'Order saved on this device only — complete payment via the method you chose.',
     };
-    var orders = readOrders(user.idHex);
+    var orders = readJSON(localStorage, ordersKey(user.idHex), []);
+    if (!Array.isArray(orders)) orders = [];
     orders.unshift(order);
-    writeOrders(user.idHex, orders);
-    writeCart([]);
+    writeJSON(localStorage, ordersKey(user.idHex), orders);
+    writeLocalCart([]);
     refreshCartBadge();
     return order;
   }
 
-  function saveContact(payload) {
+  async function listOrders() {
+    if (USE_API) {
+      var data = await api('/orders');
+      return Array.isArray(data.orders) ? data.orders : [];
+    }
+    var user = currentUser();
+    if (!user) return [];
+    var orders = readJSON(localStorage, ordersKey(user.idHex), []);
+    return Array.isArray(orders) ? orders : [];
+  }
+
+  async function saveContact(payload) {
+    if (USE_API) {
+      await api('/contact', 'POST', payload);
+      return;
+    }
     var user = currentUser();
     if (!user) throw new Error('Please log in first.');
-    var messages = readMessages(user.idHex);
+    var messages = readJSON(localStorage, messagesKey(user.idHex), []);
+    if (!Array.isArray(messages)) messages = [];
     messages.push({
       id: 'MSG-' + Date.now().toString(36).toUpperCase(),
       at: Date.now(),
@@ -348,7 +390,7 @@
       subject: String(payload.subject || '').slice(0, 160),
       message: String(payload.message || '').slice(0, 4000),
     });
-    writeMessages(user.idHex, messages);
+    writeJSON(localStorage, messagesKey(user.idHex), messages);
   }
 
   function toast(msg) {
@@ -365,7 +407,6 @@
       el.classList.remove('is-on');
     }, 2600);
   }
-
   function money(n) {
     return 'AUD' + Number(n || 0).toFixed(2);
   }
@@ -402,7 +443,6 @@
     var m = String(text).replace(/,/g, '').match(/(\d+(?:\.\d+)?)/);
     return m ? parseFloat(m[1]) : 0;
   }
-
   function productFromDom(root) {
     root = root || document;
     var id =
@@ -433,17 +473,17 @@
   function paymentDetailsHtml(method) {
     if (method === 'bitcoin') {
       return (
-        '<div class="ap-pay-card"><div class="ap-pay-card-title">Send Bitcoin</div><p class="ap-muted">Transfer the order total to this wallet, then place your order. Payment is manual — the site records your order locally.</p><code id="ap-btc-addr">' +
+        '<div class="ap-pay-card"><div class="ap-pay-card-title">Send Bitcoin</div><p class="ap-muted">Transfer the order total to this wallet, then place your order. Payment is manual after the order is saved.</p><code id="ap-btc-addr">' +
         BTC_WALLET +
         '</code><button type="button" class="ap-btn ap-btn-primary" id="ap-copy-btc">Copy wallet address</button></div>'
       );
     }
     if (method === 'bank') {
-      return '<div class="ap-pay-card"><div class="ap-pay-card-title">Bank transfer</div><p class="ap-muted">Place your order, then use the order ID as your payment reference. We will confirm bank details by email or Telegram.</p></div>';
+      return '<div class="ap-pay-card"><div class="ap-pay-card-title">Bank transfer</div><p class="ap-muted">Place your order, then use the order ID as your payment reference.</p></div>';
     }
     if (method === 'payid') {
       return (
-        '<div class="ap-pay-card"><div class="ap-pay-card-title">PayID</div><p class="ap-muted">Place your order, then message us on Telegram with your order ID to receive PayID details.</p><a class="ap-btn" href="' +
+        '<div class="ap-pay-card"><div class="ap-pay-card-title">PayID</div><p class="ap-muted">Place your order, then message us on Telegram with your order ID for PayID details.</p><a class="ap-btn" href="' +
         TELEGRAM_URL +
         '" target="_blank" rel="noopener noreferrer">Open Telegram</a></div>'
       );
@@ -481,12 +521,6 @@
     cards.forEach(function (card) {
       card.addEventListener('click', function () {
         selectMethod(card.getAttribute('data-ap-pay'));
-      });
-      card.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          selectMethod(card.getAttribute('data-ap-pay'));
-        }
       });
     });
     selectMethod(hidden.value || 'bitcoin');
@@ -545,13 +579,25 @@
     return wrap;
   }
 
-  function renderAuth() {
+  function escapeHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+  function escapeAttr(s) {
+    return escapeHtml(s).replace(/'/g, '&#39;');
+  }
+
+  async function renderAuth() {
     var user = currentUser();
     var params = new URLSearchParams(location.search);
     var next = safeNext(params.get('next') || '/');
     var html;
     if (user) {
-      var orders = readOrders(user.idHex)
+      var orders = await listOrders();
+      var rows = orders
         .map(function (o) {
           return (
             '<tr><td>' +
@@ -571,11 +617,12 @@
         escapeHtml(user.name) +
         '</h2><p class="ap-muted">' +
         escapeHtml(user.email) +
+        (USE_API ? ' · synced to database' : ' · saved on this device') +
         '</p><div class="ap-actions"><a class="ap-btn ap-btn-primary" href="/shop/">Continue shopping</a><a class="ap-btn" href="/cart/">View cart</a><button type="button" class="ap-btn ap-btn-danger" id="ap-logout">Log out</button></div></div>' +
-        '<div class="ap-panel"><h3>Your orders</h3><p class="ap-muted">Orders are stored on this device for your signed-in account only.</p>' +
-        (orders
+        '<div class="ap-panel"><h3>Your orders</h3>' +
+        (rows
           ? '<table class="ap-table"><thead><tr><th>Order</th><th>Date</th><th>Total</th><th>Status</th></tr></thead><tbody>' +
-            orders +
+            rows +
             '</tbody></table>'
           : '<p class="ap-empty">No orders yet.</p>') +
         '</div>';
@@ -589,7 +636,9 @@
     var root = mount(null, html);
     if (!root) return;
     if (user) {
-      root.querySelector('#ap-logout').addEventListener('click', logout);
+      root.querySelector('#ap-logout').addEventListener('click', function () {
+        logout();
+      });
       return;
     }
     var loginForm = root.querySelector('#ap-login-form');
@@ -634,8 +683,8 @@
     });
   }
 
-  function renderCart() {
-    var items = readCart();
+  async function renderCart() {
+    var items = cartItems();
     var sub = cartSubtotal();
     var ship = shippingFor(sub);
     var rows = items
@@ -670,29 +719,27 @@
           (ship ? money(ship) : 'FREE') +
           '</strong></div><div class="ap-total-row"><span>Total</span><strong>' +
           money(sub + ship) +
-          '</strong></div><p class="ap-inline-note">Free shipping on orders of ' +
-          money(FREE_SHIPPING) +
-          '+.</p><div class="ap-actions"><a class="ap-btn" href="/shop/">Continue shopping</a><a class="ap-btn ap-btn-primary" href="/checkout/">Checkout</a></div>'
+          '</strong></div><div class="ap-actions"><a class="ap-btn" href="/shop/">Continue shopping</a><a class="ap-btn ap-btn-primary" href="/checkout/">Checkout</a></div>'
         : '<div class="ap-empty"><p>Your cart is empty.</p><div class="ap-actions" style="justify-content:center"><a class="ap-btn ap-btn-primary" href="/shop/">Browse products</a></div></div>') +
       '</div>';
     var root = mount(null, html);
     if (!root || !items.length) return;
     root.querySelectorAll('tbody tr').forEach(function (tr) {
       var id = tr.getAttribute('data-id');
-      tr.querySelector('.ap-qty').addEventListener('change', function (e) {
-        updateQty(id, parseInt(e.target.value || '1', 10));
+      tr.querySelector('.ap-qty').addEventListener('change', async function (e) {
+        await updateQty(id, parseInt(e.target.value || '1', 10));
         renderCart();
       });
-      tr.querySelector('.ap-remove').addEventListener('click', function () {
-        removeItem(id);
+      tr.querySelector('.ap-remove').addEventListener('click', async function () {
+        await removeItem(id);
         toast('Removed from cart');
         renderCart();
       });
     });
   }
 
-  function renderCheckout() {
-    var items = readCart();
+  async function renderCheckout() {
+    var items = cartItems();
     if (!items.length) {
       mount(
         null,
@@ -709,7 +756,9 @@
       })
       .join('');
     var html =
-      '<div class="ap-panel"><h2>Checkout</h2><p class="ap-muted">Orders are saved on this device. Payment (Bitcoin / bank / PayID) is completed manually after you place the order.</p><form id="ap-checkout-form">' +
+      '<div class="ap-panel"><h2>Checkout</h2><p class="ap-muted">Orders are saved' +
+      (USE_API ? ' to your account database' : ' on this device') +
+      '. Payment (Bitcoin / bank / PayID) is completed manually after you place the order.</p><form id="ap-checkout-form">' +
       '<div class="ap-grid-2"><div class="ap-field"><label>Full name</label><input name="name" required value="' +
       escapeAttr(user.name || '') +
       '"></div><div class="ap-field"><label>Email</label><input type="email" name="email" required value="' +
@@ -724,9 +773,7 @@
       '<button type="button" class="ap-pay-choice" data-ap-pay="bitcoin" role="radio" aria-checked="true"><span class="ap-pay-choice-icon" aria-hidden="true">BTC</span><span class="ap-pay-choice-text"><strong>Bitcoin</strong><small>Pay with BTC wallet</small></span></button>' +
       '<button type="button" class="ap-pay-choice" data-ap-pay="bank" role="radio" aria-checked="false"><span class="ap-pay-choice-icon" aria-hidden="true">BANK</span><span class="ap-pay-choice-text"><strong>Bank transfer</strong><small>Pay with bank reference</small></span></button>' +
       '<button type="button" class="ap-pay-choice" data-ap-pay="payid" role="radio" aria-checked="false"><span class="ap-pay-choice-icon" aria-hidden="true">ID</span><span class="ap-pay-choice-text"><strong>PayID</strong><small>Instant Australian PayID</small></span></button>' +
-      '</div>' +
-      '<input type="hidden" name="payment" id="ap-pay-method" value="bitcoin">' +
-      '<div id="ap-pay-details" class="ap-pay-box"></div></div>' +
+      '</div><input type="hidden" name="payment" id="ap-pay-method" value="bitcoin"><div id="ap-pay-details" class="ap-pay-box"></div></div>' +
       '<div class="ap-panel" style="margin:1rem 0 0;padding:1rem"><h3>Order summary</h3>' +
       lines +
       '<div class="ap-total-row"><span>Shipping</span><strong>' +
@@ -737,7 +784,7 @@
       '<p class="ap-error" id="ap-checkout-error" hidden></p><div class="ap-actions"><button class="ap-btn ap-btn-primary" type="submit">Place order</button><a class="ap-btn" href="/cart/">Back to cart</a></div></form></div>';
     var root = mount(null, html);
     wirePaymentDetails(root);
-    root.querySelector('#ap-checkout-form').addEventListener('submit', function (e) {
+    root.querySelector('#ap-checkout-form').addEventListener('submit', async function (e) {
       e.preventDefault();
       var err = root.querySelector('#ap-checkout-error');
       err.hidden = true;
@@ -747,7 +794,7 @@
         fd.forEach(function (v, k) {
           details[k] = String(v);
         });
-        var order = placeOrder(details);
+        var order = await placeOrder(details);
         toast('Order ' + order.id + ' placed');
         location.href = '/my-account/?placed=' + encodeURIComponent(order.id);
       } catch (ex) {
@@ -760,14 +807,16 @@
   function renderContact() {
     var user = currentUser();
     var html =
-      '<div class="ap-panel"><h2>Contact us</h2><p class="ap-muted">Messages stay with your account on this device.</p>' +
+      '<div class="ap-panel"><h2>Contact us</h2><p class="ap-muted">Messages are stored' +
+      (USE_API ? ' in the site database' : ' with your account on this device') +
+      '.</p>' +
       '<form id="ap-contact-form"><div class="ap-grid-2"><div class="ap-field"><label>Name</label><input name="name" required value="' +
       escapeAttr((user && user.name) || '') +
       '"></div><div class="ap-field"><label>Email</label><input type="email" name="email" required value="' +
       escapeAttr((user && user.email) || '') +
-      '"></div></div><div class="ap-field"><label>Subject</label><input name="subject" required></div><div class="ap-field"><label>Message</label><textarea name="message" required></textarea></div><p class="ap-error" id="ap-contact-error" hidden></p><p class="ap-ok" id="ap-contact-ok" hidden>Message sent. We will get back to you.</p><div class="ap-actions"><button class="ap-btn ap-btn-primary" type="submit">Send message</button></div></form></div>';
+      '"></div></div><div class="ap-field"><label>Subject</label><input name="subject" required></div><div class="ap-field"><label>Message</label><textarea name="message" required></textarea></div><p class="ap-error" id="ap-contact-error" hidden></p><p class="ap-ok" id="ap-contact-ok" hidden>Message sent.</p><div class="ap-actions"><button class="ap-btn ap-btn-primary" type="submit">Send message</button></div></form></div>';
     var root = mount(null, html);
-    root.querySelector('#ap-contact-form').addEventListener('submit', function (e) {
+    root.querySelector('#ap-contact-form').addEventListener('submit', async function (e) {
       e.preventDefault();
       var err = root.querySelector('#ap-contact-error');
       var ok = root.querySelector('#ap-contact-ok');
@@ -777,7 +826,7 @@
         var fd = new FormData(e.target);
         var message = String(fd.get('message') || '').trim();
         if (message.length < 5) throw new Error('Please write a longer message.');
-        saveContact({
+        await saveContact({
           name: fd.get('name'),
           email: fd.get('email'),
           subject: fd.get('subject'),
@@ -818,7 +867,7 @@
 
   function wireAddToCart() {
     var locking = false;
-    function addItem(item) {
+    async function addItem(item) {
       if (!currentUser()) {
         location.href = '/my-account/?next=' + encodeURIComponent(location.pathname);
         return;
@@ -826,7 +875,7 @@
       if (locking) return;
       locking = true;
       try {
-        upsertCartItem(item);
+        await upsertCartItem(item);
         toast('Added to cart · ' + item.name);
       } finally {
         setTimeout(function () {
@@ -864,11 +913,9 @@
       true
     );
     document.querySelectorAll('form.cart').forEach(function (form) {
-      form.removeAttribute('onsubmit');
       form.setAttribute('action', '#');
       form.addEventListener('submit', function (e) {
         e.preventDefault();
-        e.stopPropagation();
         addItem(productFromDom(form));
       });
     });
@@ -877,30 +924,22 @@
   function fixLinks() {
     document.querySelectorAll('a[href]').forEach(function (a) {
       var href = a.getAttribute('href') || '';
-      if (href === '#' || href.indexOf('javascript:') === 0) return;
-      if (/^https?:\/\/(dmtcartridges|dmtvapepen|austeroidshop)/i.test(href)) {
-        a.setAttribute('href', '/shop/');
-      }
+      if (/^https?:\/\/(dmtcartridges|dmtvapepen|austeroidshop)/i.test(href)) a.setAttribute('href', '/shop/');
     });
   }
 
-  function escapeHtml(s) {
-    return String(s || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-  function escapeAttr(s) {
-    return escapeHtml(s).replace(/'/g, '&#39;');
-  }
-
-  function boot() {
+  async function boot() {
     wipeLegacy();
+    await detectApi();
+    if (USE_API) {
+      try {
+        await refreshApiUser();
+      } catch (e) {
+        apiUser = null;
+      }
+    }
     document.documentElement.classList.add('ap-store-ready');
-    document.querySelectorAll('#ap-cw, .ap-cw').forEach(function (el) {
-      el.remove();
-    });
+    if (USE_API) document.documentElement.classList.add('ap-api-db');
     injectTelegramChat();
     if (currentUser()) document.body.classList.add('ap-authed');
     refreshCartBadge();
@@ -911,19 +950,21 @@
     if (!requireAuth() && !isAuthPage()) return;
 
     var p = path();
-    if (isAuthPage()) renderAuth();
+    if (isAuthPage()) await renderAuth();
     else if (p === '/cart') {
       hideCheckoutChrome();
-      renderCart();
+      await renderCart();
     } else if (p === '/checkout') {
       hideCheckoutChrome();
-      renderCheckout();
+      await renderCheckout();
     } else if (p === '/contact-us') renderContact();
 
     var placed = new URLSearchParams(location.search).get('placed');
     if (placed && isAuthPage()) toast('Order ' + placed + ' placed successfully');
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () {
+    boot();
+  });
   else boot();
 })();

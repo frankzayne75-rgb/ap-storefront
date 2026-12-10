@@ -1,6 +1,6 @@
-# Anabolic Pharmacy AU — Hostinger / Apache (or LiteSpeed) static hosting
+# AU Roids — Hostinger / Apache (or LiteSpeed) PHP + static hosting
 
-DirectoryIndex index.html index.htm
+DirectoryIndex index.html index.htm index.php
 
 # Block local/dev helpers from public access
 <FilesMatch "^(serve\.py|README\.md|HOSTINGER-DEPLOY\.md|\.gitignore)$">
@@ -62,6 +62,11 @@ DirectoryIndex index.html index.htm
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteCond %{REQUEST_FILENAME}/index.html -f
   RewriteRule ^(.*)$ $1/index.html [L]
+
+  # API front controller
+  RewriteCond %{REQUEST_URI} ^/api/
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^api/(.*)$ api/index.php [L,QSA]
 </IfModule>
 
 # Custom 404

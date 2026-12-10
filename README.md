@@ -1,25 +1,28 @@
 # AU Roids (ap-storefront)
 
-Static storefront for **AU Roids** — Anabolic Steroids for sale in Australia.
+**AU Roids** — Anabolic Steroids for sale in Australia.
 
-Design inspired by the AU Roids catalogue look (blue header, cyan accents, Poppins, light product cards). Catalog and Hostinger-static features from the previous Anabolic Pharmacy AU mirror are preserved.
+Static catalogue + cart/checkout UI, with a Hostinger **PHP + MySQL** API for real accounts/orders (local preview uses SQLite via `serve.py`).
 
-## Local preview
+## Edit live from Cursor
+
+1. Change files here in Cursor.
+2. Commit and push to GitHub **`main`**.
+3. On Hostinger → **Git** → **Pull / Deploy** into `public_html`.
+
+That is the production workflow (temporary Hostinger domain or your own domain — same site). See **[HOSTINGER-DEPLOY.md](./HOSTINGER-DEPLOY.md)**.
+
+## Local preview (includes database)
 
 ```bash
 python3 serve.py 8765
 ```
 
-Open http://127.0.0.1:8765/ — register/log in before browsing.
+Open http://127.0.0.1:8765/ — register/login, cart, checkout, contact. Data is stored in `data/store.sqlite`.
 
 ## Features
 
-- Auth gate (login/register required)
-- Cart, checkout (Bitcoin / Bank transfer / PayID), account orders, contact
-- Bitcoin wallet: `1DpjFpydr853RX5JbxGcdjqccrkTyUNEDQ`
-- Telegram chat: https://t.me/anabolicpharmacys
-- Prefetch (`ap-perf.js`) + Hostinger `.htaccess` gzip/cache
-
-## Hostinger
-
-See **[HOSTINGER-DEPLOY.md](./HOSTINGER-DEPLOY.md)**. Deploy into `public_html` root (or Git `main`). Create Site one-page card: use `hostinger-starter/` only; full site via File Manager/Git.
+- Auth gate, cart, checkout (Bitcoin / Bank transfer / PayID), account orders, contact  
+- Bitcoin wallet: `1DpjFpydr853RX5JbxGcdjqccrkTyUNEDQ`  
+- Telegram: https://t.me/anabolicpharmacys  
+- Hostinger MySQL via `/api` (see `api/schema.sql` + `api/config.sample.php`)

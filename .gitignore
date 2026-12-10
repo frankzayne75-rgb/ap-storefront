@@ -6,5 +6,10 @@ _mirror_failures.txt
 # Hostinger packaging (generated locally / artifacts)
 hostinger-upload/
 hostinger-upload.zip
-hostinger-starter/
 hostinger-starter.zip
+
+# Secrets / local DB
+api/config.php
+data/
+*.sqlite
+*.sqlite3
