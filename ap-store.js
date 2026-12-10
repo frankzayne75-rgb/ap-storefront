@@ -1,31 +1,368 @@
 /**
- * AP Store — auth gate, cart, checkout, account, contact
- * Client-side store suitable for static Hostinger hosting.
+ * AU Roids store — auth gate, cart, checkout, account, contact
+ * Per-user encrypted vaults in localStorage (static Hostinger hosting).
  */
 (function () {
   'use strict';
 
-  var NS = 'ap_store_v1';
   var FREE_SHIPPING = 499;
+  var SESS_KEY = 'ap_ar_sess_v2';
+  var LEGACY_NS = 'ap_store_v1';
+  var BTC_WALLET = '1DpjFpydr853RX5JbxGcdjqccrkTyUNEDQ';
+  var TELEGRAM_URL = 'https://t.me/anabolicpharmacys';
 
-  function load() {
+  /* —— crypto helpers —— */
+  function bufToHex(buf) {
+    return Array.from(new Uint8Array(buf))
+      .map(function (b) {
+        return ('0' + b.toString(16)).slice(-2);
+      })
+      .join('');
+  }
+  function hexToBuf(hex) {
+    var clean = String(hex || '');
+    if (clean.length % 2) throw new Error('Invalid key material.');
+    var out = new Uint8Array(clean.length / 2);
+    for (var i = 0; i < out.length; i++) out[i] = parseInt(clean.substr(i * 2, 2), 16);
+    return out;
+  }
+  async function sha256Hex(text) {
+    var bits = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text || '')));
+    return bufToHex(bits);
+  }
+  async function hashPassword(password, saltHex) {
+    var enc = new TextEncoder();
+    var salt = saltHex
+      ? hexToBuf(saltHex)
+      : crypto.getRandomValues(new Uint8Array(16));
+    var key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+    var bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt: salt, iterations: 120000, hash: 'SHA-256' },
+      key,
+      256
+    );
+    return { hash: bufToHex(bits), salt: bufToHex(salt) };
+  }
+  async function deriveVaultKey(password, saltHex) {
+    var enc = new TextEncoder();
+    var salt = hexToBuf(saltHex);
+    var base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: salt, iterations: 120000, hash: 'SHA-256' },
+      base,
+      { name: 'AES-GCM', length: 256 },
+      true,
+      ['encrypt', 'decrypt']
+    );
+  }
+  async function exportKeyHex(key) {
+    var raw = await crypto.subtle.exportKey('raw', key);
+    return bufToHex(raw);
+  }
+  async function importKeyHex(hex) {
+    return crypto.subtle.importKey('raw', hexToBuf(hex), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  }
+  async function encryptJson(key, obj) {
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    var plain = new TextEncoder().encode(JSON.stringify(obj));
+    var cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, plain);
+    return bufToHex(iv) + ':' + bufToHex(cipher);
+  }
+  async function decryptJson(key, packed) {
+    var parts = String(packed || '').split(':');
+    if (parts.length !== 2) throw new Error('Vault corrupt.');
+    var iv = hexToBuf(parts[0]);
+    var data = hexToBuf(parts[1]);
+    var plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, key, data);
+    return JSON.parse(new TextDecoder().decode(plain));
+  }
+
+  function credKey(idHex) {
+    return 'ap_ar_cred_v2_' + idHex;
+  }
+  function vaultKey(idHex) {
+    return 'ap_ar_vault_v2_' + idHex;
+  }
+
+  function readCred(idHex) {
     try {
-      return JSON.parse(localStorage.getItem(NS) || '{}') || {};
+      return JSON.parse(localStorage.getItem(credKey(idHex)) || 'null');
     } catch (e) {
-      return {};
+      return null;
     }
   }
-  function save(state) {
-    localStorage.setItem(NS, JSON.stringify(state));
+  function writeCred(idHex, cred) {
+    localStorage.setItem(credKey(idHex), JSON.stringify(cred));
   }
-  function state() {
-    var s = load();
-    s.users = s.users || {};
-    s.session = s.session || null;
-    s.cart = Array.isArray(s.cart) ? s.cart : [];
-    s.orders = s.orders || {};
-    s.messages = Array.isArray(s.messages) ? s.messages : [];
-    return s;
+
+  function readSession() {
+    try {
+      var s = JSON.parse(sessionStorage.getItem(SESS_KEY) || 'null');
+      if (!s || !s.email || !s.idHex || !s.vaultKeyHex) return null;
+      if (s.exp && Date.now() > s.exp) {
+        sessionStorage.removeItem(SESS_KEY);
+        return null;
+      }
+      return s;
+    } catch (e) {
+      return null;
+    }
+  }
+  function writeSession(sess) {
+    sessionStorage.setItem(SESS_KEY, JSON.stringify(sess));
+  }
+  function clearSession() {
+    sessionStorage.removeItem(SESS_KEY);
+  }
+
+  async function loadVault() {
+    var sess = readSession();
+    if (!sess) return { cart: [], orders: [], messages: [] };
+    try {
+      var packed = localStorage.getItem(vaultKey(sess.idHex));
+      if (!packed) return { cart: [], orders: [], messages: [] };
+      var key = await importKeyHex(sess.vaultKeyHex);
+      var data = await decryptJson(key, packed);
+      return {
+        cart: Array.isArray(data.cart) ? data.cart : [],
+        orders: Array.isArray(data.orders) ? data.orders : [],
+        messages: Array.isArray(data.messages) ? data.messages : [],
+      };
+    } catch (e) {
+      return { cart: [], orders: [], messages: [] };
+    }
+  }
+
+  async function saveVault(data) {
+    var sess = readSession();
+    if (!sess) throw new Error('Please log in first.');
+    var key = await importKeyHex(sess.vaultKeyHex);
+    var packed = await encryptJson(key, {
+      cart: data.cart || [],
+      orders: data.orders || [],
+      messages: data.messages || [],
+    });
+    localStorage.setItem(vaultKey(sess.idHex), packed);
+  }
+
+  function wipeLegacySharedStore() {
+    try {
+      localStorage.removeItem(LEGACY_NS);
+    } catch (e) {}
+  }
+
+  function currentUser() {
+    var sess = readSession();
+    if (!sess) return null;
+    return { email: sess.email, name: sess.name || sess.email.split('@')[0] };
+  }
+
+  function requireAuth() {
+    if (currentUser()) return true;
+    if (isAuthPage()) return false;
+    var next = encodeURIComponent(location.pathname + location.search);
+    location.replace('/my-account/?next=' + next);
+    return false;
+  }
+
+  async function register(email, password, name) {
+    email = String(email || '')
+      .trim()
+      .toLowerCase();
+    name = String(name || '').trim() || email.split('@')[0];
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email.');
+    if (!password || password.length < 8) throw new Error('Password must be at least 8 characters.');
+    var idHex = await sha256Hex(email);
+    if (readCred(idHex)) throw new Error('An account with that email already exists.');
+    var hp = await hashPassword(password);
+    writeCred(idHex, {
+      salt: hp.salt,
+      hash: hp.hash,
+      name: name,
+      createdAt: Date.now(),
+    });
+    var vaultCrypto = await deriveVaultKey(password, hp.salt);
+    var vaultKeyHex = await exportKeyHex(vaultCrypto);
+    var packed = await encryptJson(vaultCrypto, { cart: [], orders: [], messages: [] });
+    localStorage.setItem(vaultKey(idHex), packed);
+    writeSession({
+      email: email,
+      name: name,
+      idHex: idHex,
+      vaultKeyHex: vaultKeyHex,
+      exp: Date.now() + 1000 * 60 * 60 * 24 * 14,
+    });
+    wipeLegacySharedStore();
+    return currentUser();
+  }
+
+  async function login(email, password) {
+    email = String(email || '')
+      .trim()
+      .toLowerCase();
+    var idHex = await sha256Hex(email);
+    var cred = readCred(idHex);
+    if (!cred) throw new Error('No account found for that email.');
+    var hp = await hashPassword(password, cred.salt);
+    if (hp.hash !== cred.hash) throw new Error('Incorrect password.');
+    var vaultCrypto = await deriveVaultKey(password, cred.salt);
+    var vaultKeyHex = await exportKeyHex(vaultCrypto);
+    // Verify vault decrypts for this password; create empty if missing
+    var packed = localStorage.getItem(vaultKey(idHex));
+    if (packed) {
+      try {
+        await decryptJson(vaultCrypto, packed);
+      } catch (e) {
+        throw new Error('Could not unlock account data. Try again.');
+      }
+    } else {
+      packed = await encryptJson(vaultCrypto, { cart: [], orders: [], messages: [] });
+      localStorage.setItem(vaultKey(idHex), packed);
+    }
+    writeSession({
+      email: email,
+      name: cred.name || email.split('@')[0],
+      idHex: idHex,
+      vaultKeyHex: vaultKeyHex,
+      exp: Date.now() + 1000 * 60 * 60 * 24 * 14,
+    });
+    wipeLegacySharedStore();
+    return currentUser();
+  }
+
+  function logout() {
+    clearSession();
+    location.href = '/my-account/';
+  }
+
+  /* —— cart / orders (current vault only) —— */
+  var _vaultCache = null;
+  var _vaultCacheAt = 0;
+
+  async function vault() {
+    if (_vaultCache && Date.now() - _vaultCacheAt < 250) return _vaultCache;
+    _vaultCache = await loadVault();
+    _vaultCacheAt = Date.now();
+    return _vaultCache;
+  }
+  async function mutateVault(fn) {
+    var data = await loadVault();
+    var next = fn(data) || data;
+    await saveVault(next);
+    _vaultCache = next;
+    _vaultCacheAt = Date.now();
+    return next;
+  }
+
+  function cartCountSync() {
+    return (_vaultCache && _vaultCache.cart ? _vaultCache.cart : []).reduce(function (n, i) {
+      return n + (i.qty || 0);
+    }, 0);
+  }
+  function cartSubtotalSync() {
+    return (_vaultCache && _vaultCache.cart ? _vaultCache.cart : []).reduce(function (n, i) {
+      return n + (i.price || 0) * (i.qty || 0);
+    }, 0);
+  }
+
+  async function cartCount() {
+    var v = await vault();
+    return v.cart.reduce(function (n, i) {
+      return n + (i.qty || 0);
+    }, 0);
+  }
+  async function cartSubtotal() {
+    var v = await vault();
+    return v.cart.reduce(function (n, i) {
+      return n + (i.price || 0) * (i.qty || 0);
+    }, 0);
+  }
+
+  function shippingFor(sub) {
+    return sub <= 0 ? 0 : sub >= FREE_SHIPPING ? 0 : 15;
+  }
+
+  async function upsertCartItem(item) {
+    await mutateVault(function (v) {
+      var found = v.cart.find(function (c) {
+        return c.id === item.id;
+      });
+      if (found) found.qty += item.qty || 1;
+      else v.cart.push(item);
+      return v;
+    });
+    await refreshCartBadge();
+  }
+
+  async function updateQty(id, qty) {
+    await mutateVault(function (v) {
+      v.cart = v.cart
+        .map(function (c) {
+          if (c.id !== id) return c;
+          return Object.assign({}, c, { qty: Math.max(1, qty | 0) });
+        })
+        .filter(function (c) {
+          return c.qty > 0;
+        });
+      return v;
+    });
+    await refreshCartBadge();
+  }
+
+  async function removeItem(id) {
+    await mutateVault(function (v) {
+      v.cart = v.cart.filter(function (c) {
+        return c.id !== id;
+      });
+      return v;
+    });
+    await refreshCartBadge();
+  }
+
+  async function placeOrder(details) {
+    var user = currentUser();
+    if (!user) throw new Error('Please log in first.');
+    var v = await vault();
+    if (!v.cart.length) throw new Error('Your cart is empty.');
+    var sub = v.cart.reduce(function (n, i) {
+      return n + (i.price || 0) * (i.qty || 0);
+    }, 0);
+    var ship = shippingFor(sub);
+    var order = {
+      id: 'AR-' + Date.now().toString(36).toUpperCase(),
+      createdAt: Date.now(),
+      items: v.cart.slice(),
+      subtotal: sub,
+      shipping: ship,
+      total: sub + ship,
+      details: details,
+      status: 'Processing',
+    };
+    await mutateVault(function (data) {
+      data.orders = data.orders || [];
+      data.orders.unshift(order);
+      data.cart = [];
+      return data;
+    });
+    await refreshCartBadge();
+    return order;
+  }
+
+  async function saveContact(payload) {
+    var user = currentUser();
+    if (!user) throw new Error('Please log in first.');
+    await mutateVault(function (v) {
+      v.messages = v.messages || [];
+      v.messages.push({
+        id: 'MSG-' + Date.now().toString(36).toUpperCase(),
+        at: Date.now(),
+        email: String(payload.email || user.email || '').toLowerCase(),
+        name: payload.name || user.name || '',
+        subject: payload.subject || '',
+        message: payload.message || '',
+      });
+      return v;
+    });
   }
 
   function toast(msg) {
@@ -55,193 +392,11 @@
     return path() === '/my-account' || path().indexOf('/my-account/') === 0;
   }
 
-  function currentUser() {
-    var s = state();
-    if (!s.session || !s.session.email) return null;
-    if (s.session.exp && Date.now() > s.session.exp) {
-      s.session = null;
-      save(s);
-      return null;
-    }
-    return s.users[s.session.email.toLowerCase()] || null;
-  }
-
-  function requireAuth() {
-    if (currentUser()) return true;
-    if (isAuthPage()) return false;
-    var next = encodeURIComponent(location.pathname + location.search);
-    location.replace('/my-account/?next=' + next);
-    return false;
-  }
-
-  function bufToHex(buf) {
-    return Array.from(new Uint8Array(buf))
-      .map(function (b) {
-        return b.toString(16).padStart(2, '0');
-      })
-      .join('');
-  }
-
-  async function hashPassword(password, saltHex) {
-    var enc = new TextEncoder();
-    var salt = saltHex
-      ? Uint8Array.from(saltHex.match(/.{1,2}/g).map(function (h) {
-          return parseInt(h, 16);
-        }))
-      : crypto.getRandomValues(new Uint8Array(16));
-    var key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
-    var bits = await crypto.subtle.deriveBits(
-      { name: 'PBKDF2', salt: salt, iterations: 120000, hash: 'SHA-256' },
-      key,
-      256
-    );
-    return { hash: bufToHex(bits), salt: bufToHex(salt) };
-  }
-
-  async function register(email, password, name) {
-    email = String(email || '')
-      .trim()
-      .toLowerCase();
-    name = String(name || '').trim() || email.split('@')[0];
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email.');
-    if (!password || password.length < 8) throw new Error('Password must be at least 8 characters.');
-    var s = state();
-    if (s.users[email]) throw new Error('An account with that email already exists.');
-    var hp = await hashPassword(password);
-    s.users[email] = {
-      email: email,
-      name: name,
-      salt: hp.salt,
-      hash: hp.hash,
-      createdAt: Date.now(),
-    };
-    s.orders[email] = s.orders[email] || [];
-    s.session = { email: email, exp: Date.now() + 1000 * 60 * 60 * 24 * 14 };
-    save(s);
-    return s.users[email];
-  }
-
-  async function login(email, password) {
-    email = String(email || '')
-      .trim()
-      .toLowerCase();
-    var s = state();
-    var user = s.users[email];
-    if (!user) throw new Error('No account found for that email.');
-    var hp = await hashPassword(password, user.salt);
-    if (hp.hash !== user.hash) throw new Error('Incorrect password.');
-    s.session = { email: email, exp: Date.now() + 1000 * 60 * 60 * 24 * 14 };
-    save(s);
-    return user;
-  }
-
-  function logout() {
-    var s = state();
-    s.session = null;
-    save(s);
-    location.href = '/my-account/';
-  }
-
-  function cartCount() {
-    return state().cart.reduce(function (n, i) {
-      return n + (i.qty || 0);
-    }, 0);
-  }
-
-  function cartSubtotal() {
-    return state().cart.reduce(function (n, i) {
-      return n + (i.price || 0) * (i.qty || 0);
-    }, 0);
-  }
-
-  function shippingFor(sub) {
-    return sub <= 0 ? 0 : sub >= FREE_SHIPPING ? 0 : 15;
-  }
-
-  function upsertCartItem(item) {
-    var s = state();
-    var found = s.cart.find(function (c) {
-      return c.id === item.id;
-    });
-    if (found) found.qty += item.qty || 1;
-    else s.cart.push(item);
-    save(s);
-    refreshCartBadge();
-  }
-
-  function updateQty(id, qty) {
-    var s = state();
-    s.cart = s.cart
-      .map(function (c) {
-        if (c.id !== id) return c;
-        return Object.assign({}, c, { qty: Math.max(1, qty | 0) });
-      })
-      .filter(function (c) {
-        return c.qty > 0;
-      });
-    save(s);
-    refreshCartBadge();
-  }
-
-  function removeItem(id) {
-    var s = state();
-    s.cart = s.cart.filter(function (c) {
-      return c.id !== id;
-    });
-    save(s);
-    refreshCartBadge();
-  }
-
-  function clearCart() {
-    var s = state();
-    s.cart = [];
-    save(s);
-    refreshCartBadge();
-  }
-
-  function placeOrder(details) {
-    var user = currentUser();
-    if (!user) throw new Error('Please log in first.');
-    var s = state();
-    if (!s.cart.length) throw new Error('Your cart is empty.');
-    var sub = cartSubtotal();
-    var ship = shippingFor(sub);
-    var order = {
-      id: 'AP-' + Date.now().toString(36).toUpperCase(),
-      createdAt: Date.now(),
-      items: s.cart.slice(),
-      subtotal: sub,
-      shipping: ship,
-      total: sub + ship,
-      details: details,
-      status: 'Processing',
-    };
-    s.orders[user.email] = s.orders[user.email] || [];
-    s.orders[user.email].unshift(order);
-    s.cart = [];
-    save(s);
-    refreshCartBadge();
-    return order;
-  }
-
-  function saveContact(payload) {
-    var s = state();
-    var user = currentUser();
-    s.messages.push({
-      id: 'MSG-' + Date.now().toString(36).toUpperCase(),
-      at: Date.now(),
-      email: (payload.email || (user && user.email) || '').toLowerCase(),
-      name: payload.name || (user && user.name) || '',
-      subject: payload.subject || '',
-      message: payload.message || '',
-    });
-    save(s);
-  }
-
-  function refreshCartBadge() {
-    var count = cartCount();
+  async function refreshCartBadge() {
+    await vault();
+    var count = cartCountSync();
     var text = String(count);
-    var sub = money(cartSubtotal());
+    var sub = money(cartSubtotalSync());
     document.querySelectorAll('.wd-cart-number, .woodmart-cart-number, .cart-count, .wd-tools-count').forEach(function (el) {
       el.textContent = text;
       el.setAttribute('data-count', text);
@@ -274,9 +429,7 @@
     var nameEl =
       document.querySelector('.product_title, h1.product_title, .product_title.entry-title, h1.entry-title') ||
       document.querySelector('meta[property="og:title"]');
-    var name = nameEl
-      ? nameEl.getAttribute('content') || nameEl.textContent
-      : document.title.split(' - ')[0];
+    var name = nameEl ? nameEl.getAttribute('content') || nameEl.textContent : document.title.split('|')[0];
     name = String(name || 'Product').replace(/\s+/g, ' ').trim();
     var priceMeta = document.querySelector('meta[property="product:price:amount"]');
     var price = priceMeta ? parseFloat(priceMeta.getAttribute('content') || '0') : 0;
@@ -301,19 +454,23 @@
     };
   }
 
-
-  var BTC_WALLET = '1DpjFpydr853RX5JbxGcdjqccrkTyUNEDQ';
-  var TELEGRAM_URL = 'https://t.me/anabolicpharmacys';
-
   function paymentDetailsHtml(method) {
     if (method === 'bitcoin') {
-      return '<div class="ap-pay-card"><div class="ap-pay-card-title">Send Bitcoin</div><p class="ap-muted">Transfer the order total to this wallet, then place your order.</p><code id="ap-btc-addr">' + BTC_WALLET + '</code><button type="button" class="ap-btn ap-btn-primary" id="ap-copy-btc">Copy wallet address</button></div>';
+      return (
+        '<div class="ap-pay-card"><div class="ap-pay-card-title">Send Bitcoin</div><p class="ap-muted">Transfer the order total to this wallet, then place your order.</p><code id="ap-btc-addr">' +
+        BTC_WALLET +
+        '</code><button type="button" class="ap-btn ap-btn-primary" id="ap-copy-btc">Copy wallet address</button></div>'
+      );
     }
     if (method === 'bank') {
       return '<div class="ap-pay-card"><div class="ap-pay-card-title">Bank transfer</div><p class="ap-muted">Place your order, then use the order ID as your payment reference. We will confirm bank details by email or Telegram.</p></div>';
     }
     if (method === 'payid') {
-      return '<div class="ap-pay-card"><div class="ap-pay-card-title">PayID</div><p class="ap-muted">Place your order, then message us on Telegram with your order ID to receive PayID details.</p><a class="ap-btn" href="https://t.me/anabolicpharmacys" target="_blank" rel="noopener noreferrer">Open Telegram</a></div>';
+      return (
+        '<div class="ap-pay-card"><div class="ap-pay-card-title">PayID</div><p class="ap-muted">Place your order, then message us on Telegram with your order ID to receive PayID details.</p><a class="ap-btn" href="' +
+        TELEGRAM_URL +
+        '" target="_blank" rel="noopener noreferrer">Open Telegram</a></div>'
+      );
     }
     return '';
   }
@@ -335,11 +492,14 @@
       var copy = box.querySelector('#ap-copy-btc');
       if (copy) {
         copy.addEventListener('click', function () {
-          navigator.clipboard.writeText(BTC_WALLET).then(function () {
-            toast('Bitcoin address copied');
-          }).catch(function () {
-            toast(BTC_WALLET);
-          });
+          navigator.clipboard.writeText(BTC_WALLET).then(
+            function () {
+              toast('Bitcoin address copied');
+            },
+            function () {
+              toast(BTC_WALLET);
+            }
+          );
         });
       }
     }
@@ -366,21 +526,14 @@
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
     a.setAttribute('aria-label', 'Chat on Telegram');
-    a.innerHTML = '<span class="ap-tg-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm4.24 6.93-1.43 6.74c-.1.46-.39.57-.79.36l-2.18-1.61-1.05 1.01c-.12.12-.22.22-.44.22l.16-2.22 4.05-3.66c.18-.16-.04-.24-.27-.09l-5.01 3.15-2.16-.68c-.47-.14-.48-.47.1-.7l8.44-3.26c.39-.14.73.1.58.74z"/></svg></span><span class="ap-tg-label">Telegram</span>';
+    a.innerHTML =
+      '<span class="ap-tg-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm4.24 6.93-1.43 6.74c-.1.46-.39.57-.79.36l-2.18-1.61-1.05 1.01c-.12.12-.22.22-.44.22l.16-2.22 4.05-3.66c.18-.16-.04-.24-.27-.09l-5.01 3.15-2.16-.68c-.47-.14-.48-.47.1-.7l8.44-3.26c.39-.14.73.1.58.74z"/></svg></span><span class="ap-tg-label">Telegram</span>';
     document.body.appendChild(a);
   }
 
   function hideCheckoutChrome() {
     document.querySelectorAll('.sidebar-container, .woodmart-instagram, .widget_categories, aside.sidebar-right').forEach(function (el) {
       el.style.display = 'none';
-    });
-    document.querySelectorAll('.site-content, .content-layout-wrapper .main-page-wrapper, .main-page-wrapper > .container > .row > [class*="col-lg"]').forEach(function (el) {
-      if (el.classList.contains('sidebar-container')) return;
-      if (el.className && /col-lg-9|col-md-9|col-lg-12|site-content/.test(el.className)) {
-        el.style.maxWidth = '100%';
-        el.style.flex = '0 0 100%';
-        el.style.width = '100%';
-      }
     });
     var content = document.querySelector('.site-content');
     if (content) {
@@ -402,10 +555,7 @@
       document.querySelector('main .entry-content'),
       document.querySelector('main'),
     ].filter(Boolean);
-    var host = hosts[0];
-    if (!host) {
-      host = document.body;
-    }
+    var host = hosts[0] || document.body;
     var wrap = document.createElement('div');
     wrap.id = 'ap-app-root';
     wrap.innerHTML = html;
@@ -422,23 +572,24 @@
     return wrap;
   }
 
-  function renderAuth() {
+  async function renderAuth() {
     var user = currentUser();
     var params = new URLSearchParams(location.search);
     var next = params.get('next') || '/';
     var html;
     if (user) {
-      var orders = (state().orders[user.email] || [])
+      var v = await vault();
+      var orders = (v.orders || [])
         .map(function (o) {
           return (
             '<tr><td>' +
-            o.id +
+            escapeHtml(o.id) +
             '</td><td>' +
             new Date(o.createdAt).toLocaleString() +
             '</td><td>' +
             money(o.total) +
             '</td><td><span class="ap-badge">' +
-            o.status +
+            escapeHtml(o.status) +
             '</span></td></tr>'
           );
         })
@@ -511,9 +662,12 @@
     });
   }
 
-  function renderCart() {
-    var items = state().cart;
-    var sub = cartSubtotal();
+  async function renderCart() {
+    var v = await vault();
+    var items = v.cart;
+    var sub = items.reduce(function (n, i) {
+      return n + (i.price || 0) * (i.qty || 0);
+    }, 0);
     var ship = shippingFor(sub);
     var rows = items
       .map(function (i) {
@@ -556,20 +710,21 @@
     if (!root || !items.length) return;
     root.querySelectorAll('tbody tr').forEach(function (tr) {
       var id = tr.getAttribute('data-id');
-      tr.querySelector('.ap-qty').addEventListener('change', function (e) {
-        updateQty(id, parseInt(e.target.value || '1', 10));
+      tr.querySelector('.ap-qty').addEventListener('change', async function (e) {
+        await updateQty(id, parseInt(e.target.value || '1', 10));
         renderCart();
       });
-      tr.querySelector('.ap-remove').addEventListener('click', function () {
-        removeItem(id);
+      tr.querySelector('.ap-remove').addEventListener('click', async function () {
+        await removeItem(id);
         toast('Removed from cart');
         renderCart();
       });
     });
   }
 
-  function renderCheckout() {
-    var items = state().cart;
+  async function renderCheckout() {
+    var v = await vault();
+    var items = v.cart;
     if (!items.length) {
       mount(
         null,
@@ -578,7 +733,9 @@
       return;
     }
     var user = currentUser();
-    var sub = cartSubtotal();
+    var sub = items.reduce(function (n, i) {
+      return n + (i.price || 0) * (i.qty || 0);
+    }, 0);
     var ship = shippingFor(sub);
     var lines = items
       .map(function (i) {
@@ -614,7 +771,7 @@
       '<p class="ap-error" id="ap-checkout-error" hidden></p><div class="ap-actions"><button class="ap-btn ap-btn-primary" type="submit">Place order</button><a class="ap-btn" href="/cart/">Back to cart</a></div></form></div>';
     var root = mount(null, html);
     wirePaymentDetails(root);
-    root.querySelector('#ap-checkout-form').addEventListener('submit', function (e) {
+    root.querySelector('#ap-checkout-form').addEventListener('submit', async function (e) {
       e.preventDefault();
       var err = root.querySelector('#ap-checkout-error');
       err.hidden = true;
@@ -625,7 +782,7 @@
           details[k] = String(v);
         });
         if (details.payment === 'bitcoin') details.bitcoinWallet = BTC_WALLET;
-        var order = placeOrder(details);
+        var order = await placeOrder(details);
         toast('Order ' + order.id + ' placed');
         location.href = '/my-account/?placed=' + encodeURIComponent(order.id);
       } catch (ex) {
@@ -638,14 +795,14 @@
   function renderContact() {
     var user = currentUser();
     var html =
-      '<div class="ap-panel"><h2>Contact us</h2><p class="ap-muted">Send a message — it is saved to your account inbox on this device/browser.</p>' +
+      '<div class="ap-panel"><h2>Contact us</h2><p class="ap-muted">Messages stay in your encrypted account vault on this device.</p>' +
       '<form id="ap-contact-form"><div class="ap-grid-2"><div class="ap-field"><label>Name</label><input name="name" required value="' +
       escapeAttr((user && user.name) || '') +
       '"></div><div class="ap-field"><label>Email</label><input type="email" name="email" required value="' +
       escapeAttr((user && user.email) || '') +
       '"></div></div><div class="ap-field"><label>Subject</label><input name="subject" required></div><div class="ap-field"><label>Message</label><textarea name="message" required></textarea></div><p class="ap-error" id="ap-contact-error" hidden></p><p class="ap-ok" id="ap-contact-ok" hidden>Message sent. We will get back to you.</p><div class="ap-actions"><button class="ap-btn ap-btn-primary" type="submit">Send message</button></div></form></div>';
     var root = mount(null, html);
-    root.querySelector('#ap-contact-form').addEventListener('submit', function (e) {
+    root.querySelector('#ap-contact-form').addEventListener('submit', async function (e) {
       e.preventDefault();
       var err = root.querySelector('#ap-contact-error');
       var ok = root.querySelector('#ap-contact-ok');
@@ -655,7 +812,7 @@
         var fd = new FormData(e.target);
         var message = String(fd.get('message') || '').trim();
         if (message.length < 5) throw new Error('Please write a longer message.');
-        saveContact({
+        await saveContact({
           name: fd.get('name'),
           email: fd.get('email'),
           subject: fd.get('subject'),
@@ -671,38 +828,46 @@
     });
   }
 
-
   function wireQuantityControls() {
-    document.addEventListener('click', function (e) {
-      var btn = e.target.closest && e.target.closest('.quantity .plus, .quantity .minus, input.plus, input.minus');
-      if (!btn) return;
-      var wrap = btn.closest('.quantity');
-      if (!wrap) return;
-      var input = wrap.querySelector('input.qty');
-      if (!input) return;
-      e.preventDefault();
-      var step = parseFloat(input.getAttribute('step') || '1') || 1;
-      var min = parseFloat(input.getAttribute('min') || '1') || 1;
-      var val = parseFloat(input.value || '1') || 1;
-      if (btn.classList.contains('plus') || btn.value === '+') val += step;
-      else val = Math.max(min, val - step);
-      input.value = String(val);
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-    }, true);
+    document.addEventListener(
+      'click',
+      function (e) {
+        var btn = e.target.closest && e.target.closest('.quantity .plus, .quantity .minus, input.plus, input.minus');
+        if (!btn) return;
+        var wrap = btn.closest('.quantity');
+        if (!wrap) return;
+        var input = wrap.querySelector('input.qty');
+        if (!input) return;
+        e.preventDefault();
+        var step = parseFloat(input.getAttribute('step') || '1') || 1;
+        var min = parseFloat(input.getAttribute('min') || '1') || 1;
+        var val = parseFloat(input.value || '1') || 1;
+        if (btn.classList.contains('plus') || btn.value === '+') val += step;
+        else val = Math.max(min, val - step);
+        input.value = String(val);
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      },
+      true
+    );
   }
 
   function wireAddToCart() {
     var locking = false;
-    function addItem(item) {
+    async function addItem(item) {
       if (!currentUser()) {
         location.href = '/my-account/?next=' + encodeURIComponent(location.pathname);
         return;
       }
       if (locking) return;
       locking = true;
-      upsertCartItem(item);
-      toast('Added to cart · ' + item.name);
-      setTimeout(function () { locking = false; }, 400);
+      try {
+        await upsertCartItem(item);
+        toast('Added to cart · ' + item.name);
+      } finally {
+        setTimeout(function () {
+          locking = false;
+        }, 400);
+      }
     }
 
     document.addEventListener(
@@ -722,7 +887,9 @@
             name: title ? title.textContent.replace(/\s+/g, ' ').trim() : 'Product',
             price: parsePrice(card && card.querySelector('.price') && card.querySelector('.price').textContent),
             image: (card && card.querySelector('img') && card.querySelector('img').getAttribute('src')) || '/site-assets/uploads/au-roids-logo.svg',
-            url: (card && card.querySelector('a.product-image-link, a') && card.querySelector('a.product-image-link, a').getAttribute('href')) || location.pathname,
+            url:
+              (card && card.querySelector('a.product-image-link, a') && card.querySelector('a.product-image-link, a').getAttribute('href')) ||
+              location.pathname,
             qty: 1,
           };
         } else {
@@ -748,7 +915,6 @@
     document.querySelectorAll('a[href]').forEach(function (a) {
       var href = a.getAttribute('href') || '';
       if (href === '#' || href.indexOf('javascript:') === 0) return;
-      // broken absolute leftovers without protocol host
       if (/^https?:\/\/(dmtcartridges|dmtvapepen|austeroidshop)/i.test(href)) {
         a.setAttribute('href', '/shop/');
       }
@@ -766,12 +932,15 @@
     return escapeHtml(s).replace(/'/g, '&#39;');
   }
 
-  function boot() {
+  async function boot() {
+    wipeLegacySharedStore();
     document.documentElement.classList.add('ap-store-ready');
-    document.querySelectorAll('#ap-cw, .ap-cw').forEach(function (el) { el.remove(); });
+    document.querySelectorAll('#ap-cw, .ap-cw').forEach(function (el) {
+      el.remove();
+    });
     injectTelegramChat();
     if (currentUser()) document.body.classList.add('ap-authed');
-    refreshCartBadge();
+    await refreshCartBadge();
     fixLinks();
     wireQuantityControls();
     wireAddToCart();
@@ -779,23 +948,23 @@
     if (!requireAuth() && !isAuthPage()) return;
 
     var p = path();
-    if (isAuthPage()) renderAuth();
-    else if (p === '/cart') { hideCheckoutChrome(); renderCart(); }
-    else if (p === '/checkout') { hideCheckoutChrome(); renderCheckout(); }
-    else if (p === '/contact-us') renderContact();
+    if (isAuthPage()) await renderAuth();
+    else if (p === '/cart') {
+      hideCheckoutChrome();
+      await renderCart();
+    } else if (p === '/checkout') {
+      hideCheckoutChrome();
+      await renderCheckout();
+    } else if (p === '/contact-us') renderContact();
 
     var placed = new URLSearchParams(location.search).get('placed');
     if (placed && isAuthPage()) toast('Order ' + placed + ' placed successfully');
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () {
+    boot();
+  });
   else boot();
 
-  window.APStore = {
-    login: login,
-    register: register,
-    logout: logout,
-    cartCount: cartCount,
-    currentUser: currentUser,
-  };
+  // No global dump of accounts/orders — intentional (security review).
 })();
