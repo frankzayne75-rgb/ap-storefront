@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
 DB_PATH = DATA_DIR / "store.sqlite"
 COOKIE = "ap_ar_sess"
+GATE_COOKIE = "ap_ar_gate"
 SESSION_DAYS = 14
 
 
@@ -121,12 +122,19 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         if set_cookie:
+            max_age = SESSION_DAYS * 86400
             self.send_header(
                 "Set-Cookie",
-                f"{COOKIE}={set_cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION_DAYS * 86400}",
+                f"{COOKIE}={set_cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}",
+            )
+            # Readable gate flag for ap-boot.js (session token remains HttpOnly)
+            self.send_header(
+                "Set-Cookie",
+                f"{GATE_COOKIE}=1; Path=/; SameSite=Lax; Max-Age={max_age}",
             )
         if clear_cookie:
             self.send_header("Set-Cookie", f"{COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0")
+            self.send_header("Set-Cookie", f"{GATE_COOKIE}=; Path=/; SameSite=Lax; Max-Age=0")
         self.end_headers()
         self.wfile.write(body)
 

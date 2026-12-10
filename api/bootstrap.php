@@ -54,11 +54,20 @@ function ap_set_session_cookie(string $token, int $days): void {
   $c = ap_config();
   $name = $c['cookie_name'] ?? 'ap_ar_sess';
   $secure = !empty($c['cookie_secure']);
+  $expires = time() + ($days * 86400);
   setcookie($name, $token, [
-    'expires' => time() + ($days * 86400),
+    'expires' => $expires,
     'path' => '/',
     'secure' => $secure,
     'httponly' => true,
+    'samesite' => 'Lax',
+  ]);
+  // Readable gate flag for early client boot (not a secret; session stays HttpOnly)
+  setcookie('ap_ar_gate', '1', [
+    'expires' => $expires,
+    'path' => '/',
+    'secure' => $secure,
+    'httponly' => false,
     'samesite' => 'Lax',
   ]);
 }
@@ -66,13 +75,16 @@ function ap_set_session_cookie(string $token, int $days): void {
 function ap_clear_session_cookie(): void {
   $c = ap_config();
   $name = $c['cookie_name'] ?? 'ap_ar_sess';
-  setcookie($name, '', [
+  $opts = [
     'expires' => time() - 3600,
     'path' => '/',
     'secure' => !empty($c['cookie_secure']),
     'httponly' => true,
     'samesite' => 'Lax',
-  ]);
+  ];
+  setcookie($name, '', $opts);
+  $opts['httponly'] = false;
+  setcookie('ap_ar_gate', '', $opts);
 }
 
 function ap_current_user(): ?array {

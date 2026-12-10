@@ -120,7 +120,12 @@
 }
 .ap-btn-danger {
   border-color: var(--ap-s-danger);
-  color: #ffd0d0;
+  background: #fff5f5 !important;
+  color: #9b1c1c !important;
+}
+.ap-btn-danger:hover {
+  background: #9b1c1c !important;
+  color: #fff !important;
 }
 .ap-actions {
   display: flex;

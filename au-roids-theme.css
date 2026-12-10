@@ -341,7 +341,7 @@ input.qty {
 
 .ar-footer-col h3 {
   margin: 0 0 0.85rem;
-  color: #fff;
+  color: #ffffff !important;
   font-size: 0.82rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;

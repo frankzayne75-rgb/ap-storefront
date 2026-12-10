@@ -25,7 +25,7 @@
     var link = document.createElement('link');
     link.id = 'au-roids-theme';
     link.rel = 'stylesheet';
-    link.href = '/au-roids-theme.css?v=4';
+    link.href = '/au-roids-theme.css?v=5';
     document.head.appendChild(link);
   }
 
@@ -87,16 +87,34 @@
     });
   }
 
+  function isLikelyAuthed() {
+    try {
+      if (document.body && document.body.classList.contains('ap-authed')) return true;
+      if (/(?:^|;\s*)ap_ar_gate=1(?:;|$)/.test(document.cookie || '')) return true;
+      var raw = sessionStorage.getItem('ap_ar_sess_v3');
+      if (!raw) return false;
+      var s = JSON.parse(raw);
+      return !!(s && s.email && (!s.exp || s.exp > Date.now()));
+    } catch (e) {
+      return false;
+    }
+  }
+
   function buildHero() {
     var hero = document.querySelector('.elementor-element-e910896');
     if (!hero || document.getElementById('ap-hero')) return;
     if (!document.body.classList.contains('home') && location.pathname !== '/') return;
+    var sub = isLikelyAuthed()
+      ? 'Buy the best steroids in Australia — injectables, orals, PCT, HGH &amp; peptides. Fast AU shipping.'
+      : 'Buy the best steroids in Australia — injectables, orals, PCT, HGH &amp; peptides. Sign in to shop.';
     hero.innerHTML =
       '<section id="ap-hero">' +
       '<span class="ap-hero-eyebrow">Australia\'s trusted catalogue</span>' +
       '<div class="ap-hero-brand">AU Roids</div>' +
       '<h1 class="ap-hero-title">Anabolic Steroids for sale in Australia</h1>' +
-      '<p class="ap-hero-sub">Buy the best steroids in Australia — injectables, orals, PCT, HGH &amp; peptides. Sign in to shop.</p>' +
+      '<p class="ap-hero-sub">' +
+      sub +
+      '</p>' +
       '<div class="ap-hero-cta">' +
       '<a href="/shop/" class="ap-btn ap-btn-gold">Shop catalogue</a>' +
       '<a href="/product-category/anabolic-steroids/" class="ap-btn">Anabolic steroids</a>' +
