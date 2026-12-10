@@ -1,9 +1,9 @@
 # Deploy AU Roids on Hostinger (Cursor → GitHub → live)
 
 This site is **HTML/CSS/JS + a small PHP API** for Hostinger MySQL.  
-**Cursor is your editor.** Edits land on GitHub `main`, then Hostinger pulls that branch live. You do **not** need Cursor Cloud publish for day-to-day updates.
+**Cursor is your editor.** Edits land on GitHub `main`, then Hostinger pulls that branch live.
 
-Detach from any temporary Cursor publish domain: treat **Hostinger (temp or custom domain)** as production. Same site either way — just attach/buy a domain later in hPanel.
+**No Cursor Cloud / temporary publish domain.** Do not use Cursor publish for this storefront. Production is Hostinger only — start on a free Hostinger temp URL if you want, then attach your bought domain later to the **same** site.
 
 ## One-time Hostinger setup
 

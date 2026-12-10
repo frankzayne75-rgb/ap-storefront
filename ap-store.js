@@ -35,7 +35,13 @@
   }
 
   function detectApi() {
-    return fetch('/api/health', { credentials: 'same-origin' })
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = setTimeout(function () {
+      if (ctrl) ctrl.abort();
+    }, 700);
+    var opts = { credentials: 'same-origin' };
+    if (ctrl) opts.signal = ctrl.signal;
+    return fetch('/api/health', opts)
       .then(function (res) {
         return res.json();
       })
@@ -46,6 +52,9 @@
       .catch(function () {
         USE_API = false;
         return false;
+      })
+      .finally(function () {
+        clearTimeout(timer);
       });
   }
 

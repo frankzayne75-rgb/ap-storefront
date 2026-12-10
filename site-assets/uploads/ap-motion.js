@@ -25,7 +25,7 @@
     var link = document.createElement('link');
     link.id = 'au-roids-theme';
     link.rel = 'stylesheet';
-    link.href = '/au-roids-theme.css?v=3';
+    link.href = '/au-roids-theme.css?v=4';
     document.head.appendChild(link);
   }
 
@@ -104,28 +104,68 @@
   }
 
   function upgradeFooter() {
-    var col1 = document.querySelector('.footer-column-1');
-    if (!col1) return;
-    var existing = document.getElementById('ap-footer-brand');
-    if (existing) existing.remove();
-    var brand = document.createElement('div');
-    brand.id = 'ap-footer-brand';
-    brand.innerHTML =
-      '<img src="' +
+    if (document.getElementById('ar-site-footer')) return;
+    var year = new Date().getFullYear();
+    var html =
+      '<footer id="ar-site-footer" class="ar-footer" role="contentinfo">' +
+      '<div class="ar-footer-inner">' +
+      '<div class="ar-footer-brand">' +
+      '<a href="/" class="ar-footer-logo"><img src="' +
       LOGO +
       '" alt="' +
       BRAND +
-      '" width="180" height="36" loading="lazy">' +
-      '<p id="ap-footer-tagline">' +
+      '" width="168" height="36" loading="lazy" decoding="async"></a>' +
+      '<p class="ar-footer-tagline">' +
       TAGLINE +
-      '. Sign in to shop — cart, checkout, account, and contact run in your browser.</p>';
-    col1.insertBefore(brand, col1.firstChild);
+      '</p>' +
+      '<a class="ar-footer-tg" href="https://t.me/anabolicpharmacys" target="_blank" rel="noopener noreferrer">Chat on Telegram</a>' +
+      '</div>' +
+      '<div class="ar-footer-col">' +
+      '<h3>Shop</h3><ul>' +
+      '<li><a href="/shop/">All products</a></li>' +
+      '<li><a href="/cart/">Cart</a></li>' +
+      '<li><a href="/checkout/">Checkout</a></li>' +
+      '<li><a href="/my-account/">My account</a></li>' +
+      '<li><a href="/contact-us/">Contact</a></li>' +
+      '</ul></div>' +
+      '<div class="ar-footer-col">' +
+      '<h3>Categories</h3><ul>' +
+      '<li><a href="/product-category/anabolic-steroids/">Anabolic steroids</a></li>' +
+      '<li><a href="/product-category/injectable-steroids/">Injectables</a></li>' +
+      '<li><a href="/product-category/oral-steroids/">Orals</a></li>' +
+      '<li><a href="/product-category/peptides/">Peptides</a></li>' +
+      '<li><a href="/product-category/sarms/">SARMs</a></li>' +
+      '</ul></div>' +
+      '<div class="ar-footer-col">' +
+      '<h3>Payments</h3><ul class="ar-footer-pay">' +
+      '<li>Bitcoin</li><li>Bank transfer</li><li>PayID</li>' +
+      '</ul>' +
+      '<p class="ar-footer-note">Free shipping on orders from AUD&nbsp;499.</p>' +
+      '</div>' +
+      '</div>' +
+      '<div class="ar-footer-bar"><span>&copy; ' +
+      year +
+      ' ' +
+      BRAND +
+      '</span><span>Australia</span></div>' +
+      '</footer>';
 
-    document.querySelectorAll('.copyrights-wrapper, .min-footer').forEach(function (el) {
-      el.innerHTML = el.innerHTML
-        .replace(/Anabolic Pharmacy AU/gi, BRAND)
-        .replace(/anabolic pharmacy au/gi, BRAND);
-    });
+    var old =
+      document.querySelector('.footer-container') ||
+      document.querySelector('footer.footer-container') ||
+      document.querySelector('.wd-footer');
+    var copy = document.querySelector('.copyrights-wrapper');
+    var mount = document.createElement('div');
+    mount.innerHTML = html;
+    var footer = mount.firstChild;
+    if (old && old.parentNode) {
+      old.parentNode.insertBefore(footer, old);
+      old.parentNode.removeChild(old);
+    } else {
+      var wrap = document.querySelector('.website-wrapper') || document.body;
+      wrap.appendChild(footer);
+    }
+    if (copy && copy.parentNode) copy.parentNode.removeChild(copy);
   }
 
   function retitleDocument() {

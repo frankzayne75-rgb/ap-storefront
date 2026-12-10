@@ -432,23 +432,23 @@ ul.products li.product img {
 #ap-tg-chat:hover { filter: brightness(1.06); color: #fff !important; }
 #ap-tg-chat .ap-tg-ico { display: grid; place-items: center; }
 
-/* Product tabs / description readability */
+/* Product tabs / description readability (light AU Roids theme) */
 .woocommerce-tabs,
 .woocommerce-tabs .tabs,
 .woocommerce-Tabs-panel,
 .wc-tabs-wrapper .wc-tab,
 .woocommerce div.product .woocommerce-tabs .panel {
-  background: transparent !important;
-  color: #e8efe9 !important;
+  background: #fff !important;
+  color: #1a1a2e !important;
 }
 .woocommerce-Tabs-panel p,
 .woocommerce-Tabs-panel li,
 .wc-tab p {
-  color: #c7d0dc !important;
+  color: #334155 !important;
 }
 .woocommerce-tabs ul.tabs li a {
   color: #0066cc !important;
 }
 .woocommerce-tabs ul.tabs li.active a {
-  color: #fff !important;
+  color: #0b1f33 !important;
 }

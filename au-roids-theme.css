@@ -1,5 +1,5 @@
 /* AU Roids — visual redesign layer (keeps WooCommerce/Woodmart markup) */
-@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap");
+/* Poppins is self-hosted via /site-assets/uploads/fonts/poppins.css (loaded by ap-boot.js) */
 
 :root {
   --ar-accent: #00c2ff;
@@ -284,38 +284,127 @@ input.qty {
   color: var(--ar-text) !important;
 }
 
-/* Footer */
+/* Footer — AU Roids custom */
 .footer-container,
-.footer-widget,
-footer.footer-container,
-.wd-footer,
 .copyrights-wrapper,
-.footer-column {
-  background: var(--ar-footer) !important;
-  color: #b0c4ff !important;
-  border-color: #1a1a1a !important;
+.wd-footer:not(.ar-footer) {
+  display: none !important;
 }
 
-.footer-container a,
-.wd-footer a,
-.copyrights-wrapper a,
-.footer-widget a,
-.footer-widget .widget-title {
-  color: #e0e0ff !important;
+.ar-footer {
+  background: linear-gradient(180deg, #0a0a12 0%, #000 100%);
+  color: #c5d0e0;
+  margin-top: 2.5rem;
+  border-top: 3px solid var(--ar-header);
 }
 
-.footer-container a:hover {
+.ar-footer-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 2.5rem 1.25rem 1.75rem;
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr 1fr;
+  gap: 1.75rem;
+}
+
+.ar-footer-logo img {
+  max-width: 168px;
+  height: auto;
+  display: block;
+}
+
+.ar-footer-tagline {
+  margin: 0.85rem 0 1rem;
+  color: #9aabbf;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  max-width: 18rem;
+}
+
+.ar-footer-tg {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 8px;
+  background: #229ed9;
+  color: #fff !important;
+  text-decoration: none !important;
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+
+.ar-footer-tg:hover {
+  background: #1b8ec4;
+  color: #fff !important;
+}
+
+.ar-footer-col h3 {
+  margin: 0 0 0.85rem;
+  color: #fff;
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+.ar-footer-col ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ar-footer-col li {
+  margin: 0 0 0.45rem;
+}
+
+.ar-footer-col a {
+  color: #c5d0e0 !important;
+  text-decoration: none !important;
+  font-size: 0.92rem;
+}
+
+.ar-footer-col a:hover {
   color: var(--ar-accent) !important;
 }
 
-#ap-footer-brand img {
-  max-width: 180px;
-  height: auto;
-  margin-bottom: 0.75rem;
+.ar-footer-pay li {
+  color: #9aabbf;
+  font-size: 0.92rem;
 }
 
-#ap-footer-tagline {
-  color: #b0c4ff !important;
+.ar-footer-note {
+  margin: 0.9rem 0 0;
+  color: #7f92a8;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.ar-footer-bar {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0.9rem 1.25rem 1.25rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  color: #7a8a9c;
+  font-size: 0.82rem;
+}
+
+@media (max-width: 900px) {
+  .ar-footer-inner {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .ar-footer-inner {
+    grid-template-columns: 1fr;
+    gap: 1.35rem;
+    padding-top: 2rem;
+  }
 }
 
 /* Sidebars / filters */
