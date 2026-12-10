@@ -25,7 +25,7 @@
     var link = document.createElement('link');
     link.id = 'au-roids-theme';
     link.rel = 'stylesheet';
-    link.href = '/au-roids-theme.css?v=2';
+    link.href = '/au-roids-theme.css?v=3';
     document.head.appendChild(link);
   }
 

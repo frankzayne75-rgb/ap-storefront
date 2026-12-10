@@ -378,15 +378,12 @@ footer.footer-container,
 }
 
 /* —— Images: display, size, responsive —— */
-img,
-.attachment-woocommerce_thumbnail,
-.wp-post-image,
-.woocommerce-product-gallery__image img,
 .product-image-link img,
-.wd-product img,
-.products .product img {
-  max-width: 100% !important;
-  height: auto !important;
+.wd-product .product-element-top img,
+.products .product img,
+.woocommerce-product-gallery__image img {
+  max-width: 100%;
+  height: auto;
   display: block;
 }
 
@@ -409,18 +406,26 @@ img,
   object-position: center;
 }
 
-.woocommerce-product-gallery,
-.woocommerce-product-gallery__wrapper,
-.woocommerce-product-gallery__image {
-  max-width: 100%;
-}
-
-.woocommerce-product-gallery__image img,
-.wp-post-image {
+/* Main product gallery only — do not blow up sidebar thumbs */
+.single-product .woocommerce-product-gallery__image img,
+.single-product .woocommerce-product-gallery .wp-post-image {
   width: 100%;
+  max-width: 100%;
+  height: auto;
   margin: 0 auto;
   object-fit: contain;
   background: #f8fcff;
+}
+
+/* Sidebar / widget product thumbs stay compact */
+.widget .product_list_widget img,
+.widget-area .product_list_widget img,
+.sidebar-widget .product_list_widget img,
+.widget .attachment-woocommerce_thumbnail {
+  width: 64px !important;
+  max-width: 64px !important;
+  height: 64px !important;
+  object-fit: contain;
 }
 
 /* Lazy / faded images that never get a JS reveal */
@@ -443,18 +448,9 @@ img[data-lazyloaded],
   background: #f8fcff;
 }
 
-/* Layout safety across browsers */
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
+/* Layout safety — keep Woodmart container max-width intact */
 .website-wrapper,
-.main-page-wrapper,
-.container,
-.wd-page-content {
-  max-width: 100%;
+.main-page-wrapper {
   overflow-x: clip;
 }
 
@@ -516,11 +512,13 @@ img[data-lazyloaded],
   }
 }
 
-/* Prefer readable forms on iOS Safari */
-input,
-select,
-textarea,
-button {
+/* Prefer readable forms on iOS Safari (avoid zoom-on-focus) */
+.ap-panel input,
+.ap-panel select,
+.ap-panel textarea,
+.woocommerce form input.input-text,
+.woocommerce form select,
+.woocommerce form textarea {
   font-size: 16px;
   max-width: 100%;
 }
